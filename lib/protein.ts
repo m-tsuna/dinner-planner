@@ -1,0 +1,55 @@
+// 食材・料理の名前から、タンパク質の種類（鶏・豚・魚など）を見分ける
+import type { Kind } from "./types.ts";
+
+const PATTERNS: [Kind, RegExp][] = [
+  ["chicken", /鶏|とり(肉|もも|むね|ひき)|チキン|ささみ|手羽|つくね/],
+  ["pork", /豚|ポーク|ベーコン|ハム|ウインナー|ウィンナー|ソーセージ|とんかつ|トンカツ/],
+  ["beef", /牛(?!乳|蒡)|ビーフ|合(い)?(挽|びき|ひき)/],
+  ["fish", /鮭|さけ|サケ|サーモン|鯖|さば|サバ|ぶり|ブリ|鰤|鰆|さわら|鱈|たら(?!こ)|タラ(?!コ)|かじき|カジキ|めかじき|鰯|いわし|イワシ|鯵|あじ(?!付|つけ)|アジ(?!ア)|鰈|かれい|カレイ|さんま|秋刀魚|鯛|まぐろ|マグロ|ツナ|かつお(?!節)|カツオ|赤魚|ホキ|メルルーサ|シイラ|白身魚|魚/],
+  ["egg", /卵|玉子|たまご|オムレツ|オムライス/],
+  ["soy", /豆腐|大豆|ビーンズ|納豆|厚揚げ|高野豆腐/],
+];
+const MEAT_OR_FISH: Kind[] = ["chicken", "pork", "beef", "fish"];
+
+export function kindsOf(text: string): Kind[] {
+  // だしに使う花かつお、かつお節、鶏がらスープは、おかずの種類に数えない
+  const t = text.normalize("NFKC").replace(/花かつお|かつお節|鰹節|鶏(ガラ|がら)[^,、]*/g, "");
+  return PATTERNS.filter(([, re]) => re.test(t)).map(([k]) => k);
+}
+
+/**
+ * 給食の主菜の種類。料理名で決め、名前に肉や魚が無いときは、材料の欄で最初に出てくる肉か魚を足す。
+ * 材料の欄はおやつの分も混ざっているが、昼食のものが先に書かれている
+ */
+export function lunchKinds(main: string, ingredients: string[]): Kind[] {
+  const kinds = kindsOf(main);
+  if (kinds.some((k) => MEAT_OR_FISH.includes(k))) return kinds;
+  for (const i of ingredients) {
+    const found = kindsOf(i).filter((k) => MEAT_OR_FISH.includes(k));
+    if (found.length) return [...kinds, ...found];
+  }
+  return kinds;
+}
+
+/** 選んだ食材が、給食の主菜と同じ種類か */
+export function sameAsLunch(food: string, lunch: { kinds: Kind[] } | null | undefined): boolean {
+  return !!lunch && kindsOf(food).some((k) => lunch.kinds.includes(k));
+}
+
+const GROUND = /ひき|挽|ミンチ/;
+const WING = /手羽/;
+
+/** 案の材料に、選んだタンパク質が本当に入っているか */
+export function usesProtein(protein: string, ingredients: string[]): boolean {
+  const kinds = kindsOf(protein);
+  const p = protein.normalize("NFKC");
+  return ingredients.some((raw) => {
+    const i = raw.normalize("NFKC");
+    if (i.includes(p)) return true;
+    if (!kinds.length || !kindsOf(i).some((k) => kinds.includes(k))) return false;
+    if (kinds.includes("fish")) return FISH_SAME.some((re) => re.test(p) && re.test(i));
+    // ひき肉を選んだのに切り身の料理、手羽元を選んだのにももの料理、にならないようにする
+    return GROUND.test(p) === GROUND.test(i) && WING.test(p) === WING.test(i);
+  });
+}
+const FISH_SAME = [/鮭|さけ|サケ|サーモン/, /鯖|さば|サバ/, /ぶり|ブリ|鰤/, /鱈|たら|タラ/, /かじき|カジキ/, /まぐろ|マグロ|ツナ/, /さわら|鰆/, /いわし|イワシ|鰯/, /あじ|アジ|鯵/, /かれい|カレイ|鰈/];
