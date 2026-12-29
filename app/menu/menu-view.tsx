@@ -7,10 +7,12 @@ import { readPdf } from "@/components/read-pdf";
 import { BTN_MAIN, BTN_SUB, Card, ErrorNote, INPUT, PageHeader } from "@/components/ui";
 import { useAppData, useLeaveCount } from "@/components/use-app-data";
 import { todayYmd, toYmd, weekdayOf } from "@/lib/dates";
-import { mergeLunches, parseMenu, rowProblems, type MenuRow } from "@/lib/menu-pdf";
+import { mergeLunches, parseMenu, rowProblems, splitDishes, type MenuRow } from "@/lib/menu-pdf";
+import { clearSuggestions } from "@/lib/session";
 import { update } from "@/lib/storage";
 import { KIND_LABEL, KINDS } from "@/lib/types";
 
+/** month が 0 のときは、PDF から月が読めなかった（本人に選んでもらう） */
 type Draft = { year: number; month: number; rows: MenuRow[]; fromPdf: boolean };
 
 export function MenuView() {
@@ -40,8 +42,7 @@ function MenuEditor() {
           setError("献立表を読み取れませんでした → 園からもらった献立表の PDF か確かめて、選び直してください（写真や、紙をスキャンした PDF は読めません）");
           return;
         }
-        const [y, mo] = todayYmd().split("-").map(Number);
-        setDraft({ year: m.year ?? y, month: m.month ?? mo, rows: m.rows, fromPdf: true });
+        setDraft({ year: m.year ?? Number(todayYmd().slice(0, 4)), month: m.month ?? 0, rows: m.rows, fromPdf: true });
         setOpen(null);
       })
       .catch(() => setError("PDF を開けませんでした → 献立表の PDF を選び直してください"))
@@ -63,17 +64,17 @@ function MenuEditor() {
   function save() {
     if (!draft) return;
     const { rows, year, month } = draft;
-    if (!update((now) => ({ lunches: mergeLunches(now.lunches, rows, year, month) }))) return;
+    if (!update((now) => ({ lunches: mergeLunches(now.lunches, rows, year, month), session: clearSuggestions(now.session) }))) return;
     setSaved(`${month}月の献立（${rows.length}日分）を保存しました`);
     setDraft(null);
     window.scrollTo({ top: 0 });
   }
 
   const edit = (n: number, c: Partial<MenuRow>) => draft && setDraft({ ...draft, rows: draft.rows.map((r, i) => (i === n ? { ...r, ...c } : r)) });
-  const problems = draft ? draft.rows.map((r) => rowProblems(r, draft.year, draft.month, draft.rows)) : [];
+  const problems = draft?.month ? draft.rows.map((r) => rowProblems(r, draft.year, draft.month, draft.rows)) : (draft?.rows.map(() => []) ?? []);
   const badDays = problems.filter((p) => p.length).length;
   // ない日・重なった日があると正しく保存できないので、直してもらう。曜日の違いは保存を止めない
-  const blocked = !!draft && (draft.rows.length === 0 || draft.rows.some((r) => !r.main.trim() || draft.rows.filter((x) => x.day === r.day).length > 1 || r.day > new Date(draft.year, draft.month, 0).getDate()));
+  const blocked = !!draft && (!draft.month || draft.rows.length === 0 || draft.rows.some((r) => !r.main.trim() || draft.rows.filter((x) => x.day === r.day).length > 1 || r.day > new Date(draft.year, draft.month, 0).getDate()));
 
   return (
     <>
@@ -131,10 +132,12 @@ function MenuEditor() {
                     {[-1, 0, 1].map((n) => draft.year + n).map((y) => <option key={y} value={y}>{y}年</option>)}
                   </select>
                   <select aria-label="月" value={draft.month} onChange={(e) => setDraft({ ...draft, month: Number(e.target.value) })} className={INPUT}>
+                    {!draft.month && <option value={0}>月を選ぶ</option>}
                     {Array.from({ length: 12 }, (_, i) => <option key={i} value={i + 1}>{i + 1}月</option>)}
                   </select>
                 </div>
               )}
+              {!draft.month && <ErrorNote>何月の献立か読み取れませんでした → 年と月を選んでください</ErrorNote>}
               <p className="text-sm">{draft.rows.length}日分。違う所は、その日を押すと直せます。</p>
               {badDays > 0 && <ErrorNote>「確かめてください」の日が{badDays}日あります → 年月と、印の付いた日を見てください</ErrorNote>}
             </Card>
@@ -173,8 +176,8 @@ function MenuEditor() {
                 </li>
               ))}
             </ul>
-            {data.lunches && draft.fromPdf && months.includes(toYmd(draft.year, draft.month, 1).slice(0, 7)) && <p className="text-sm font-bold">{draft.month}月の献立はもう登録されています。保存すると入れ替わります</p>}
-            <button type="button" disabled={blocked} onClick={save} className={`${BTN_MAIN} w-full text-lg`}>{blocked ? "印の付いた日を直してください" : "この内容で保存する"}</button>
+            {draft.fromPdf && draft.month > 0 && months.includes(toYmd(draft.year, draft.month, 1).slice(0, 7)) && <p className="text-sm font-bold">{draft.month}月の献立はもう登録されています。保存すると入れ替わります</p>}
+            <button type="button" disabled={blocked} onClick={save} className={`${BTN_MAIN} w-full text-lg`}>{!draft.month ? "月を選んでください" : blocked ? "印の付いた日を直してください" : "この内容で保存する"}</button>
             <button type="button" onClick={() => setDraft(null)} className={`${BTN_SUB} w-full`}>やめる</button>
           </>
         )}
@@ -194,7 +197,7 @@ function Sides({ value, onChange }: { value: string[]; onChange: (v: string[]) =
         maxLength={120}
         onChange={(e) => {
           setText(e.target.value);
-          onChange(e.target.value.split("、").map((x) => x.trim()).filter(Boolean));
+          onChange(splitDishes(e.target.value));
         }}
         className={INPUT}
       />

@@ -16,6 +16,8 @@ const HEADERS = { day: /^日$/, weekday: /^曜日?$/, lunch: /昼食|給食|^献
 const STAPLE = /^(ごはん|ご飯|麦ごはん|胚芽ごはん|ロールパン|食パン|パン|牛乳|お茶|麦茶)$/;
 const FRUIT = /^(みかん|りんご|バナナ|オレンジ|いちご|苺|キウイ|キウイフルーツ|柿|梨|ぶどう|メロン|すいか|スイカ|パイン|パイナップル|桃|果物|フルーツ|いよかん|伊予柑|ポンカン|デコポン|はっさく|清見オレンジ|ネーブル)$/;
 const SOUP = /(汁|スープ|ポタージュ|ミネストローネ|チャウダー)$/;
+/** 同じ日の料理とみなす、行と行のすき間の上限（実物は約10.5） */
+const LINE_GAP_MAX = 16;
 const nfkc = (s: string) => s.normalize("NFKC").trim();
 
 /**
@@ -38,14 +40,22 @@ export function joinItems(items: TextItem[]): TextItem[] {
   return out;
 }
 
-/** 「令和9年1月」「2027年1月」を探す */
-export function findYearMonth(text: string): { year: number; month: number } | null {
-  const t = text.normalize("NFKC").replace(/\s/g, "");
-  const r = t.match(/令和(\d{1,2}|元)年(\d{1,2})月/);
-  const w = t.match(/(20\d\d)年(\d{1,2})月/);
-  const year = r ? 2018 + (r[1] === "元" ? 1 : Number(r[1])) : w ? Number(w[1]) : 0;
-  const month = Number((r ?? w)?.[2] ?? 0);
-  return year && month >= 1 && month <= 12 ? { year, month } : null;
+/**
+ * 献立表の年月を探す。発行日（「12月25日」のように日まであるもの）は使わない。
+ * 「献立」と同じ行を先に見て、読めなければ null（本人に選んでもらう）
+ */
+export function findYearMonth(lines: string[]): { year: number; month: number } | null {
+  const all = lines.map((l) => l.normalize("NFKC").replace(/\s/g, "").replace(/(令和(\d{1,2}|元)年|20\d\d年)?\d{1,2}月\d{1,2}日/g, "／"));
+  const read = (t: string) => {
+    const r = t.match(/令和(\d{1,2}|元)年/);
+    const w = t.match(/(20\d\d)年/);
+    const year = r ? 2018 + (r[1] === "元" ? 1 : Number(r[1])) : w ? Number(w[1]) : 0;
+    const months = new Set([...t.matchAll(/(\d{1,2})月/g)].map((m) => Number(m[1])).filter((m) => m >= 1 && m <= 12));
+    return year && months.size === 1 ? { year, month: [...months][0] } : null;
+  };
+  for (const l of all) if (l.includes("献立") && read(l)) return read(l);
+  for (const l of all) if (read(l)) return read(l);
+  return null;
 }
 
 /** 料理の一覧を、主菜・副菜・汁物に分ける。ごはん・牛乳・果物は外す */
@@ -81,7 +91,7 @@ function toLines(items: TextItem[]): string[] {
 }
 
 /** 「,」で区切る。（ ）の中の区切りでは切らない */
-function splitDishes(line: string): string[] {
+export function splitDishes(line: string): string[] {
   return line.split(/[,，、](?![^（(]*[）)])/).map((s) => s.trim()).filter(Boolean);
 }
 
@@ -113,10 +123,16 @@ function parsePage(all: TextItem[]): MenuRow[] {
     ? energy.map((e) => e.y + 4)
     : marks.map((m, n) => (n === 0 ? m.y + height / 2 : (marks[n - 1].y + m.y) / 2));
 
+  // 最後の行には次の行が無い。ほかの行より料理が多いこともあるので、料理が続いている所までを行に含める
+  const lastTop = tops[tops.length - 1];
+  let lastBottom = lastTop - height;
+  const ys = body.filter((i) => i.x >= lunchLeft && i.x < lunchRight && i.y <= lastTop).map((i) => i.y).sort((a, b) => b - a);
+  for (let n = 1; n < ys.length && ys[n - 1] - ys[n] < LINE_GAP_MAX; n++) lastBottom = Math.min(lastBottom, ys[n] - 1);
+
   const rows: MenuRow[] = [];
   marks.forEach((mark, n) => {
     const top = tops[n];
-    const bottom = tops[n + 1] ?? top - height;
+    const bottom = tops[n + 1] ?? lastBottom;
     const inRow = body.filter((i) => i.y <= top && i.y > bottom);
     const dishes = toLines(inRow.filter((i) => i.x >= lunchLeft && i.x < lunchRight)).flatMap(splitDishes);
     const sorted = sortDishes(dishes);
@@ -139,7 +155,7 @@ function parsePage(all: TextItem[]): MenuRow[] {
 }
 
 export function parseMenu(pages: TextItem[][]): ParsedMenu {
-  const ym = pages.map((p) => findYearMonth([...p].sort((a, b) => b.y - a.y || a.x - b.x).map((i) => i.text).join(""))).find(Boolean);
+  const ym = pages.map((p) => findYearMonth(toLines(joinItems(p)))).find(Boolean);
   const rows = pages.flatMap(parsePage).sort((a, b) => a.day - b.day);
   return { year: ym?.year ?? null, month: ym?.month ?? null, rows };
 }

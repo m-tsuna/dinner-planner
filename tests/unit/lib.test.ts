@@ -3,11 +3,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { addDays, dinnerDate, formatYmd, isValidYmd } from "../../lib/dates.ts";
 import { kindsOf, lunchKinds, sameAsLunch, usesProtein } from "../../lib/protein.ts";
-import { findAllergens } from "../../lib/allergy.ts";
+import { ALLERGEN_NAMES, findAllergens, literalOnly } from "../../lib/allergy.ts";
 import { buildPrompt, dishKey, pickGood, readSuggestions } from "../../lib/suggest.ts";
-import { findYearMonth, mergeLunches, parseMenu, rowProblems, sortDishes, type TextItem } from "../../lib/menu-pdf.ts";
+import { findYearMonth, mergeLunches, parseMenu, rowProblems, sortDishes, splitDishes, type TextItem } from "../../lib/menu-pdf.ts";
 import { sanitize } from "../../lib/storage.ts";
-import { changeSession, currentSession, recentDishes } from "../../lib/session.ts";
+import { buildRequest, changeSession, clearSuggestions, currentSession, recentDishes } from "../../lib/session.ts";
 import { DEFAULT_SETTINGS } from "../../lib/config.ts";
 import type { SuggestRequest } from "../../lib/types.ts";
 
@@ -76,9 +76,9 @@ test("案を確かめて選ぶ（T5〜T8）", () => {
   assert.ok(p.includes("豚のみそ焼き") && p.includes("使えない食材：卵"));
 });
 test("献立の年月と料理の分け方", () => {
-  assert.deepEqual(findYearMonth("令和 ９年 ２月 予定献立表"), { year: 2027, month: 2 });
-  assert.deepEqual(findYearMonth("2027年12月"), { year: 2027, month: 12 });
-  assert.equal(findYearMonth("お知らせ"), null);
+  assert.deepEqual(findYearMonth(["令和 ９年 ２月 予定献立表"]), { year: 2027, month: 2 });
+  assert.deepEqual(findYearMonth(["2027年12月"]), { year: 2027, month: 12 });
+  assert.equal(findYearMonth(["お知らせ"]), null);
   assert.deepEqual(sortDishes(["ごはん", "鶏のみそ焼き", "豚汁", "みかん", "おひたし", "牛乳"]), { main: "鶏のみそ焼き", sides: ["おひたし"], soup: "豚汁" });
   assert.deepEqual(sortDishes(["きつねうどん（汁）", "天ぷら"]), { main: "きつねうどん（汁）", sides: ["天ぷら"], soup: "" });
 });
@@ -117,4 +117,54 @@ test("途中の値：同じ夜は残り、次の夜は新しく始まる", () =>
   assert.equal(currentSession(s, "2027-02-03").protein, null);
   assert.deepEqual(changeSession(s, { date: "2027-02-05" }).shown, []);
   assert.deepEqual(recentDishes({ "2027-02-01": { name: "A", protein: "" }, "2027-01-01": { name: "古い", protein: "" }, "2027-02-02": { name: "当日", protein: "" } }, "2027-02-02"), ["A"]);
+});
+
+test("年月：発行日は使わず、献立の行を優先する。読めなければ null", () => {
+  assert.deepEqual(findYearMonth(["令和8年12月25日発行令和9年1月献立表"]), { year: 2027, month: 1 });
+  assert.deepEqual(findYearMonth(["令和8年12月", "令和9年1月 献立表"]), { year: 2027, month: 1 });
+  assert.deepEqual(findYearMonth(["２月令和9年予定献立表"]), { year: 2027, month: 2 });
+  assert.equal(findYearMonth(["献立表", "令和9年"]), null);
+  assert.equal(findYearMonth(["令和9年1月・2月 献立表"]), null);
+});
+test("副菜：（ ）の中の「、」では分けない", () => {
+  assert.deepEqual(splitDishes("ひじき煮（人参、豆）、おひたし"), ["ひじき煮（人参、豆）", "おひたし"]);
+});
+test("最後の行の料理が多くても、下の料理を落とさない。注意書きは入れない", () => {
+  const t = (text: string, x: number, y: number, width = text.length * 9): TextItem => ({ text, x, y, width });
+  const row = (y: number, d: string, w: string, dishes: string[]) => [t(d, 39, y - 10, 9), t(w, 59, y - 15, 9), ...dishes.map((n, i) => t(n, 76, y - i * 10.5)), t("牛乳", 189, y), t("米", 309, y), t("肉", 251, y)];
+  const m = parseMenu([[t("令和9年2月献立表", 35, 790), t("日", 38, 767, 9), t("曜", 59, 767, 9), t("昼食", 109, 767, 18), t("おやつ", 196, 767, 27), t("血や肉となる", 252, 766, 53), t("働く力や熱と", 310, 766, 53),
+    ...row(744, "1", "月", ["ごはん", "焼き魚", "みそ汁"]), ...row(704, "2", "火", ["ごはん", "煮魚", "みそ汁"]), ...row(664, "3", "水", ["ごはん", "豚肉炒め", "煮物", "おひたし", "みそ汁"]), t("アレルギーは各家庭で確認してください", 75, 595)]]);
+  assert.deepEqual([m.rows[2].main, m.rows[2].sides, m.rows[2].soup], ["豚肉炒め", ["煮物", "おひたし"], "みそ汁"]);
+});
+test("アレルギー：代表的な料理と材料の書き方を見逃さない", () => {
+  const cases: Record<string, string[]> = {
+    卵: ["鶏のマヨ焼き", "うずら", "かき玉汁", "天津飯", "溶きたまご", "玉子焼き", "てんぷら", "ニラ玉"],
+    乳: ["モッツァレラ", "パルメザン", "練乳", "マーガリン", "生クリーム", "スキムミルク", "ピザ", "粉チーズ"],
+    小麦: ["鶏の唐揚げ", "から揚げ粉", "コロッケ", "ピザ", "てんぷら", "天ぷら粉", "カレールー", "カレールウ", "パン粉", "焼きそば", "とんかつ", "お麩", "そうめん"],
+    えび: ["むきえび", "海老フライ", "エビ"], かに: ["かにかま", "蟹"], そば: ["そば粉", "蕎麦"], 落花生: ["ピーナッツバター"], くるみ: ["胡桃"],
+  };
+  assert.deepEqual(Object.keys(cases), ALLERGEN_NAMES);
+  for (const [a, foods] of Object.entries(cases)) for (const f of foods) assert.deepEqual(findAllergens({ name: "料理", ingredients: [f] }, [a]), [a], `${a}：${f}`);
+  for (const [a, f] of [["小麦", "かつお節"], ["小麦", "フルーツ"], ["そば", "焼きそば"], ["乳", "豆乳"], ["卵", "玉ねぎ"]]) assert.deepEqual(findAllergens({ name: "料理", ingredients: [f] }, [a]), [], `${a}：${f}`);
+});
+test("アレルギー：書き足した言葉の、書き方の違い", () => {
+  const hit = (a: string, f: string) => findAllergens({ name: "料理", ingredients: [f] }, [a]).length === 1;
+  for (const [a, f] of [["ごま", "白胡麻"], ["さば", "鯖"], ["鶏卵", "溶き卵"], ["卵アレルギー", "溶き卵"], ["小麦粉", "パン粉"], ["牛乳", "バター"], ["もも", "黄桃"], ["鮭", "サーモン"], ["大豆", "しょうゆ"], ["いくら", "いくら"], ["パクチー", "ぱくちー"]]) assert.ok(hit(a, f), `${a}：${f}`);
+  for (const [a, f] of [["もも", "鶏もも"], ["ごま", "ごはん"], ["牛肉", "牛乳"], ["かき", "かき玉"]]) assert.ok(!hit(a, f), `${a}：${f}`);
+  assert.deepEqual(literalOnly("ごま、パクチー、鶏卵"), ["パクチー"]);
+});
+test("足した食材は、書き方が違っても見つける", () => {
+  assert.equal(usesProtein("えび", ["むきエビ"]), true);
+  assert.equal(usesProtein("えび", ["海老"]), true);
+  assert.equal(usesProtein("合いびき", ["合い挽き肉"]), true);
+  assert.equal(usesProtein("えび", ["いか"]), false);
+});
+test("条件が変わったかを、送る中身で比べられる", () => {
+  const data = { ...sanitize(null), session: { ...currentSession(null, "2027-02-02"), protein: "鮭", suggestions: [dish("鮭の塩焼き", ["鮭"])], shown: ["鮭の塩焼き"] } };
+  const a = JSON.stringify(buildRequest(data, "2027-02-02"));
+  assert.equal(JSON.stringify(buildRequest(sanitize(JSON.parse(JSON.stringify(data)), "2027-02-01"), "2027-02-02")), a);
+  assert.notEqual(JSON.stringify(buildRequest({ ...data, settings: { ...data.settings, allergens: ["卵"] } }, "2027-02-02")), a);
+  assert.notEqual(JSON.stringify(buildRequest({ ...data, lunches: { "2027-02-02": { main: "煮魚", sides: [], soup: "", kinds: ["fish"] } } }, "2027-02-02")), a);
+  assert.equal(buildRequest(data, "2027-02-03"), null); // 次の夜になったら、食材から選び直す
+  assert.deepEqual([clearSuggestions(data.session)?.suggestions, clearSuggestions(data.session)?.protein], [[], "鮭"]);
 });

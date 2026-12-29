@@ -9,14 +9,15 @@ import { LoginBox } from "@/components/login-box";
 import { BTN_MAIN, BTN_SUB, Card, ErrorNote, PageHeader } from "@/components/ui";
 import { useAppData, useDinnerDate } from "@/components/use-app-data";
 import { INSTAGRAM_SEARCH_URL, PROTEINS, SEARCH_SUFFIX, SHOW_COUNT, VEGETABLES } from "@/lib/config";
-import { addDays, formatYmd } from "@/lib/dates";
+import { addDays, dinnerDate, formatYmd } from "@/lib/dates";
 import { sameAsLunch } from "@/lib/protein";
-import { changeSession, currentSession, recentDishes } from "@/lib/session";
+import { buildRequest, changeSession, currentSession } from "@/lib/session";
 import { getData, update } from "@/lib/storage";
 import { allergyNames } from "@/lib/allergy";
-import type { Session, Suggestion, SuggestRequest } from "@/lib/types";
+import type { Session, Suggestion } from "@/lib/types";
 
 const OFFLINE = "インターネットにつながりませんでした → 電波を確かめて、もう一度押してください（選んだ食材は残っています）";
+const CHANGED = "待っている間に条件が変わったので、案を出しませんでした → もう一度押してください";
 const TIMEOUT_MS = 65_000;
 
 /** 待っている間の文。何秒たったかで変える */
@@ -61,7 +62,10 @@ export function DinnerView() {
   const toggleVeg = (v: string) => change({ vegetables: s.vegetables.includes(v) ? s.vegetables.filter((x) => x !== v) : [...s.vegetables, v] });
 
   function ask() {
-    if (!s.protein || waiting) return;
+    // 合言葉を確かめたあとに呼ばれることもあるので、画面の値ではなく、いま保存されている値を使う
+    const body = buildRequest(getData(), dinnerDate());
+    if (!body || asking.current) return;
+    const sent = JSON.stringify(body);
     const ctrl = new AbortController();
     asking.current = ctrl;
     const timer = setTimeout(() => ctrl.abort("timeout"), TIMEOUT_MS);
@@ -70,22 +74,16 @@ export function DinnerView() {
     setError("");
     setNeedLogin(false);
     setCopied(null);
-    const body: SuggestRequest = {
-      protein: s.protein,
-      vegetables: s.vegetables,
-      lunch,
-      recent: recentDishes(data.decisions, date),
-      shown: s.shown,
-      settings: data.settings,
-    };
-    fetch("/api/suggest", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: ctrl.signal })
+    fetch("/api/suggest", { method: "POST", headers: { "content-type": "application/json" }, body: sent, signal: ctrl.signal })
       .then(async (res) => {
         const r = (await res.json().catch(() => null)) as { suggestions?: Suggestion[]; message?: string; login?: boolean } | null;
         if (asking.current !== ctrl) return;
-        if (res.ok && r?.suggestions) {
+        // 待っている間に、別の画面でアレルギーや献立表を変えていたら、前の条件の案は使わない
+        if (JSON.stringify(buildRequest(getData(), dinnerDate())) !== sent) setError(CHANGED);
+        else if (res.ok && r?.suggestions) {
           const list = r.suggestions;
           update((now) => {
-            const cur = currentSession(now.session, baseDate);
+            const cur = currentSession(now.session, dinnerDate());
             return { session: { ...cur, suggestions: list, shown: [...cur.shown, ...list.map((x) => x.name)] } };
           });
         } else if (r?.login) setNeedLogin(true);
@@ -119,7 +117,8 @@ export function DinnerView() {
     delete rest[date];
     update(() => ({ decisions: rest }));
   };
-  const when = date === baseDate ? "今夜" : `${formatYmd(addDays(date, -1))}の夜に`;
+  /** 解凍の知らせ。前の夜がもう過ぎている日には出さない */
+  const thaw = date < baseDate ? "" : date === baseDate ? "今夜、" : `${formatYmd(addDays(date, -1))}の夜に、`;
 
   return (
     <>
@@ -140,7 +139,7 @@ export function DinnerView() {
           <Card className="space-y-3 border-2 border-terra text-center" >
             <p className="text-sm font-bold text-sub">決まりました</p>
             <p className="text-2xl font-bold">{decided.name}</p>
-            {decided.protein && <p className="rounded-2xl bg-mustard-soft px-3 py-3 text-lg font-bold">{when}、{decided.protein}を冷蔵庫へ</p>}
+            {decided.protein && <p className="rounded-2xl bg-mustard-soft px-3 py-3 text-lg font-bold">{thaw ? `${thaw}${decided.protein}を冷蔵庫へ` : `使う食材：${decided.protein}`}</p>}
             <SearchLink name={decided.name} onCopy={copyWords} copied={copied} />
             <button type="button" onClick={undo} className="min-h-11 px-4 text-sm font-bold text-terra-deep underline">元に戻す（選び直す）</button>
           </Card>

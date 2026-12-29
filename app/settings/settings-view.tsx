@@ -5,8 +5,9 @@ import { useState } from "react";
 import { LoginBox } from "@/components/login-box";
 import { Card, ErrorNote, INPUT, PageHeader } from "@/components/ui";
 import { useAppData, useLeaveCount } from "@/components/use-app-data";
-import { ALLERGEN_NAMES } from "@/lib/allergy";
+import { ALLERGEN_NAMES, literalOnly } from "@/lib/allergy";
 import { MAX_NOTE } from "@/lib/config";
+import { clearSuggestions } from "@/lib/session";
 import { update } from "@/lib/storage";
 import type { Settings } from "@/lib/types";
 
@@ -17,7 +18,7 @@ export function SettingsView() {
   const s = data.settings;
   // 前提が変わったら、前の前提で出した案は消す（アレルギーを足したあとに古い案が残らないように）
   const set = (c: Partial<Settings>) =>
-    update((now) => ({ settings: { ...now.settings, ...c }, session: now.session && { ...now.session, suggestions: [], shown: [] } }));
+    update((now) => ({ settings: { ...now.settings, ...c }, session: clearSuggestions(now.session) }));
 
   return (
     <>
@@ -54,6 +55,9 @@ export function SettingsView() {
           <label className="block font-bold">ほかのアレルギー（「、」で区切る）
             <input value={s.otherAllergens} maxLength={MAX_NOTE} placeholder="例：キウイ、ごま" onChange={(e) => set({ otherAllergens: e.target.value })} className={`${INPUT} mt-1 font-normal`} />
           </label>
+          {literalOnly(s.otherAllergens).length > 0 && (
+            <p role="status" className="text-sm">「{literalOnly(s.otherAllergens).join("」「")}」は、漢字など別の書き方までは調べられません → 別の書き方も「、」で区切って足してください</p>
+          )}
           <p className="rounded-2xl bg-mustard-soft px-4 py-3 text-sm font-bold">アレルギーは、作る前に必ず自分でも確かめてください</p>
           {s.allergens.includes("小麦") && <p className="text-sm">しょうゆなどの調味料に含まれる小麦は、調べていません</p>}
         </Card>

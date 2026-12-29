@@ -71,6 +71,9 @@ try {
   const otherPath = path.join(tmp, "other.pdf");
   await maker.setContent("<p>遠足のお知らせ。持ち物はお弁当と水筒です。</p>");
   await maker.pdf({ path: otherPath });
+  const noMonthPath = path.join(tmp, "nomonth.pdf");
+  await maker.setContent(menuHtml({ title: "予定献立表（テスト）" }));
+  await maker.pdf({ path: noMonthPath, preferCSSPageSize: true });
   const brokenPath = path.join(tmp, "broken.pdf");
   fs.writeFileSync(brokenPath, "これは PDF ではありません");
   await maker.close();
@@ -130,6 +133,13 @@ try {
   check("F-01 7日分を読み取り、確認画面を出す", await has("7日分"), await text());
   await shot("menu-check");
   check("F-01 印の付いた日はない", !(await text()).includes("確かめてください："), await text());
+  await page.goto(BASE + "/menu", { waitUntil: "load" });
+  await page.waitForSelector('input[type="file"]');
+  await choosePdf(noMonthPath);
+  check("F-01 月が読めない PDF は、選ぶまで保存できない", (await has("何月の献立か読み取れませんでした")) && (await page.$$eval("button", (b) => b.some((x) => x.disabled && x.innerText.includes("月を選んでください")))));
+  await press("やめる");
+  await choosePdf(pdfPath);
+  await has("7日分");
   await page.select('select[aria-label="月"]', "4");
   check("F-01 月を間違えると曜日の違いを知らせる", await has("曜日ですが"));
   await page.select('select[aria-label="月"]', "2");
@@ -233,6 +243,48 @@ try {
   await sleep(2500);
   check("待っている間に食材を変えたら、前の返事は使わない", (await dishes()).length === 0 && (await pressed()).join() === "鮭,玉ねぎ", (await dishes()).join());
   mode = "ok";
+
+  // ----- 待っている間に、別の画面で条件を変える（アレルギー） -----
+  const nav = async (href) => {
+    await page.click(`nav a[href="${href}"]`);
+    await page.waitForFunction((h) => location.pathname === h, {}, href);
+    await sleep(300);
+  };
+  mode = "slow";
+  await press("献立を考える");
+  await nav("/settings");
+  await press("乳");
+  await sleep(2200);
+  await nav("/");
+  check("待っている間にアレルギーを足したら、前の条件の案は出ない", (await has("待っている間に条件が変わった")) && !(await stored()).session.suggestions.length);
+  mode = "ok";
+  await press("献立を考える");
+  await has("これにする");
+  await nav("/menu");
+  await press("見る・直す");
+  await press("この内容で保存する");
+  check("献立表を直したら、前の案は消えて食材は残る", !(await stored()).session.suggestions.length && (await stored()).session.protein === "鮭");
+
+  // ----- 合言葉を確かめている間に食材を変える -----
+  await page.deleteCookie({ name: "dinner_login", url: BASE });
+  await open("/");
+  await press("献立を考える");
+  await has("合言葉（この iPhone で");
+  await page.type('input[type="password"]', PASSWORD);
+  await page.evaluate(() => { const f = window.fetch; window.fetch = async (...a) => { const r = await f(...a); if (String(a[0]).includes("login")) await new Promise((x) => setTimeout(x, 800)); return r; }; });
+  await press("合言葉を送る");
+  await press("豚ひき");
+  await has("これにする");
+  check("合言葉の途中で食材を変えたら、新しい食材の案が出る", lastPrompt.includes("「豚ひき」") && (await dishes())[0]?.startsWith("豚ひき"), (await dishes()).join());
+
+  // ----- 過ぎた夜の知らせ -----
+  await open("/", "2027-02-02T14:00:00+09:00");
+  await press("前の日");
+  await press("鮭");
+  await press("献立を考える");
+  await has("これにする");
+  await press("これにする");
+  check("今日の夕飯には「冷蔵庫へ」と出さない", (await has("使う食材：鮭")) && !(await text()).includes("冷蔵庫へ"));
 
   // ----- 日付が変わる・給食なし -----
   await open("/", "2027-02-06T21:00:00+09:00");

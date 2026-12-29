@@ -1,4 +1,5 @@
 // 食材・料理の名前から、タンパク質の種類（鶏・豚・魚など）を見分ける
+import { normalizeFood } from "./allergy.ts";
 import type { Kind } from "./types.ts";
 
 const PATTERNS: [Kind, RegExp][] = [
@@ -36,16 +37,20 @@ export function sameAsLunch(food: string, lunch: { kinds: Kind[] } | null | unde
   return !!lunch && kindsOf(food).some((k) => lunch.kinds.includes(k));
 }
 
-const GROUND = /ひき|挽|ミンチ/;
+const GROUND = /ひき|びき|挽|ミンチ/;
+/** 書き方の違う同じ食材（ひらがなとカタカナの違いは normalizeFood がそろえる） */
+const SAME_FOOD = [["エビ", "海老"], ["イカ", "烏賊"], ["タコ", "蛸"], ["ホタテ", "帆立"], ["カキ", "牡蠣"], ["アサリ", "浅利"], ["ハンペン", "半平"]];
 const WING = /手羽/;
 
 /** 案の材料に、選んだタンパク質が本当に入っているか */
 export function usesProtein(protein: string, ingredients: string[]): boolean {
   const kinds = kindsOf(protein);
   const p = protein.normalize("NFKC");
+  const key = normalizeFood(protein);
+  const words = SAME_FOOD.find((g) => g.some((w) => key.includes(w))) ?? [key];
   return ingredients.some((raw) => {
     const i = raw.normalize("NFKC");
-    if (i.includes(p)) return true;
+    if (words.some((w) => normalizeFood(i).includes(w))) return true;
     if (!kinds.length || !kindsOf(i).some((k) => kinds.includes(k))) return false;
     if (kinds.includes("fish")) return FISH_SAME.some((re) => re.test(p) && re.test(i));
     // ひき肉を選んだのに切り身の料理、手羽元を選んだのにももの料理、にならないようにする
