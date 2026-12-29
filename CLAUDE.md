@@ -11,8 +11,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 進捗
 
-- いま：MVP（F-01〜F-08）を実装し、公開の作業中（2026-12-30）
-- 次：本人の確認（絵、T9 iPhone でインスタ、T14 夜に使って時間を測る）→ 記事
+- いま：MVP（F-01〜F-08）の実装と手元のテストまで完了（2026-12-29）。まだ公開していない
+- 次：コードレビュー → 公開 → 本人の確認（T9 iPhone でインスタ、T14 夜に使って時間を測る）→ 記事
 - 細かい経緯と記事の材料は `作業記録.md`（GitHub には載せない）
 
 ## 使う技術
