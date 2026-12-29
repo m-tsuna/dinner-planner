@@ -4,7 +4,7 @@ import type { Kind } from "./types.ts";
 
 const PATTERNS: [Kind, RegExp][] = [
   ["chicken", /鶏|とり(肉|もも|むね|ひき)|チキン|ささみ|手羽|つくね/],
-  ["pork", /豚|ポーク|ベーコン|ハム|ウインナー|ウィンナー|ソーセージ|とんかつ|トンカツ/],
+  ["pork", /豚|ポーク|ベーコン|ハム|ウインナー|ウィンナー|ソーセージ|とんかつ|トンカツ|合(い)?(挽|びき|ひき)/],
   ["beef", /牛(?!乳|蒡)|ビーフ|合(い)?(挽|びき|ひき)/],
   ["fish", /鮭|さけ|サケ|サーモン|鯖|さば|サバ|ぶり|ブリ|鰤|鰆|さわら|鱈|たら(?!こ)|タラ(?!コ)|かじき|カジキ|めかじき|鰯|いわし|イワシ|鯵|あじ(?!付|つけ)|アジ(?!ア)|鰈|かれい|カレイ|さんま|秋刀魚|鯛|まぐろ|マグロ|ツナ|かつお(?!節)|カツオ|赤魚|ホキ|メルルーサ|シイラ|白身魚|魚/],
   ["egg", /卵|玉子|たまご|オムレツ|オムライス/],
@@ -14,7 +14,7 @@ const MEAT_OR_FISH: Kind[] = ["chicken", "pork", "beef", "fish"];
 
 export function kindsOf(text: string): Kind[] {
   // だしに使う花かつお、かつお節、鶏がらスープは、おかずの種類に数えない
-  const t = text.normalize("NFKC").replace(/花かつお|かつお節|鰹節|鶏(ガラ|がら)[^,、]*/g, "");
+  const t = text.normalize("NFKC").replace(/鶏卵/g, "卵").replace(/シーチキン/g, "ツナ").replace(/花かつお|かつお節|鰹節|鶏(ガラ|がら)[^,、]*/g, "");
   return PATTERNS.filter(([, re]) => re.test(t)).map(([k]) => k);
 }
 
@@ -41,6 +41,7 @@ const GROUND = /ひき|びき|挽|ミンチ/;
 /** 書き方の違う同じ食材（ひらがなとカタカナの違いは normalizeFood がそろえる） */
 const SAME_FOOD = [["エビ", "海老"], ["イカ", "烏賊"], ["タコ", "蛸"], ["ホタテ", "帆立"], ["カキ", "牡蠣"], ["アサリ", "浅利"], ["ハンペン", "半平"]];
 const WING = /手羽/;
+const PROCESSED = /ベーコン|ハム|ウインナー|ウィンナー|ソーセージ/;
 
 /** 案の材料に、選んだタンパク質が本当に入っているか */
 export function usesProtein(protein: string, ingredients: string[]): boolean {
@@ -53,8 +54,8 @@ export function usesProtein(protein: string, ingredients: string[]): boolean {
     if (words.some((w) => normalizeFood(i).includes(w))) return true;
     if (!kinds.length || !kindsOf(i).some((k) => kinds.includes(k))) return false;
     if (kinds.includes("fish")) return FISH_SAME.some((re) => re.test(p) && re.test(i));
-    // ひき肉を選んだのに切り身の料理、手羽元を選んだのにももの料理、にならないようにする
-    return GROUND.test(p) === GROUND.test(i) && WING.test(p) === WING.test(i);
+    // ひき肉と切った肉、手羽元ともも肉、豚こまとベーコンなどを、同じものとして数えない
+    return PROCESSED.test(p) === PROCESSED.test(i) && GROUND.test(p) === GROUND.test(i) && WING.test(p) === WING.test(i);
   });
 }
 const FISH_SAME = [/鮭|さけ|サケ|サーモン/, /鯖|さば|サバ/, /ぶり|ブリ|鰤/, /鱈|たら|タラ/, /かじき|カジキ/, /まぐろ|マグロ|ツナ/, /さわら|鰆/, /いわし|イワシ|鰯/, /あじ|アジ|鯵/, /かれい|カレイ|鰈/];

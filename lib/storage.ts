@@ -56,7 +56,7 @@ export function sanitize(raw: unknown, today = todayYmd()): AppData {
       protein: str(s.protein, MAX_NAME) || null,
       vegetables: strs(s.vegetables),
       suggestions: readSuggestions({ dishes: s.suggestions }),
-      shown: strs(s.shown, 40),
+      shown: Array.isArray(s.shown) ? strs(s.shown.slice(-MAX_ITEMS), 40) : [], // 多いときは新しい方を残す
     };
   }
   return { lunches, decisions, session, settings: readSettings(o.settings), customProteins: strs(o.customProteins), customVegetables: strs(o.customVegetables) };

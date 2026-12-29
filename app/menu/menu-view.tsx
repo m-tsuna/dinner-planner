@@ -65,7 +65,7 @@ function MenuEditor() {
     if (!draft) return;
     const { rows, year, month } = draft;
     if (!update((now) => ({ lunches: mergeLunches(now.lunches, rows, year, month), session: clearSuggestions(now.session) }))) return;
-    setSaved(`${month}月の献立（${rows.length}日分）を保存しました`);
+    setSaved(rows.length ? `${month}月の献立（${rows.length}日分）を保存しました` : `${month}月の献立を消しました`);
     setDraft(null);
     window.scrollTo({ top: 0 });
   }
@@ -74,7 +74,7 @@ function MenuEditor() {
   const problems = draft?.month ? draft.rows.map((r) => rowProblems(r, draft.year, draft.month, draft.rows)) : (draft?.rows.map(() => []) ?? []);
   const badDays = problems.filter((p) => p.length).length;
   // ない日・重なった日があると正しく保存できないので、直してもらう。曜日の違いは保存を止めない
-  const blocked = !!draft && (!draft.month || draft.rows.length === 0 || draft.rows.some((r) => !r.main.trim() || draft.rows.filter((x) => x.day === r.day).length > 1 || r.day > new Date(draft.year, draft.month, 0).getDate()));
+  const blocked = !!draft && (!draft.month || (draft.fromPdf && draft.rows.length === 0) || draft.rows.some((r) => !r.main.trim() || draft.rows.filter((x) => x.day === r.day).length > 1 || r.day > new Date(draft.year, draft.month, 0).getDate()));
 
   return (
     <>
@@ -177,8 +177,11 @@ function MenuEditor() {
               ))}
             </ul>
             {draft.fromPdf && draft.month > 0 && months.includes(toYmd(draft.year, draft.month, 1).slice(0, 7)) && <p className="text-sm font-bold">{draft.month}月の献立はもう登録されています。保存すると入れ替わります</p>}
-            <button type="button" disabled={blocked} onClick={save} className={`${BTN_MAIN} w-full text-lg`}>{!draft.month ? "月を選んでください" : blocked ? "印の付いた日を直してください" : "この内容で保存する"}</button>
+            <button type="button" disabled={blocked} onClick={save} className={`${BTN_MAIN} w-full text-lg`}>{!draft.month ? "月を選んでください" : blocked ? "印の付いた日を直してください" : draft.rows.length ? "この内容で保存する" : `${draft.month}月の献立を消す`}</button>
             <button type="button" onClick={() => setDraft(null)} className={`${BTN_SUB} w-full`}>やめる</button>
+            {!draft.fromPdf && draft.rows.length > 0 && (
+              <button type="button" onClick={() => setDraft({ ...draft, rows: [] })} className="min-h-11 w-full text-sm font-bold text-terra-deep underline">全部の日を外す（間違えて登録したとき）</button>
+            )}
           </>
         )}
       </main>

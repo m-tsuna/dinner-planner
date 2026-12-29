@@ -16,7 +16,7 @@ export function missingEnv(): string | null {
 }
 
 export function checkPassword(input: string): boolean {
-  const p = process.env.APP_PASSWORD;
+  const p = process.env.APP_PASSWORD?.trim(); // 入れるときに付いた改行などは無視する
   return !!p && same(input, p);
 }
 

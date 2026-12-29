@@ -2,7 +2,7 @@
 //
 // 文字だけを順に読むと前後の日が混ざるので、表の見出しの位置で列を、曜日の位置で行を分ける。
 import { WEEKDAYS, isValidYmd, toYmd, weekdayOf } from "./dates.ts";
-import { lunchKinds } from "./protein.ts";
+import { kindsOf, lunchKinds } from "./protein.ts";
 import type { Kind, Lunch } from "./types.ts";
 
 /** PDF の中の文字1つ分。y は下から上に大きくなる */
@@ -14,6 +14,8 @@ export type ParsedMenu = { year: number | null; month: number | null; rows: Menu
 
 const HEADERS = { day: /^日$/, weekday: /^曜日?$/, lunch: /昼食|給食|^献立/, snack: /おやつ/, body: /血や肉|^赤/, power: /働く力|熱や力|^黄/ };
 const STAPLE = /^(ごはん|ご飯|麦ごはん|胚芽ごはん|ロールパン|食パン|パン|牛乳|お茶|麦茶)$/;
+/** 「わかめごはん」「黒糖パン」など、味の付いた主食 */
+const FLAVORED_STAPLE = /(ごはん|ご飯|おにぎり|パン|トースト)$/;
 const FRUIT = /^(みかん|りんご|バナナ|オレンジ|いちご|苺|キウイ|キウイフルーツ|柿|梨|ぶどう|メロン|すいか|スイカ|パイン|パイナップル|桃|果物|フルーツ|いよかん|伊予柑|ポンカン|デコポン|はっさく|清見オレンジ|ネーブル)$/;
 const SOUP = /(汁|スープ|ポタージュ|ミネストローネ|チャウダー)$/;
 /** 同じ日の料理とみなす、行と行のすき間の上限（実物は約10.5） */
@@ -64,6 +66,12 @@ export function sortDishes(dishes: string[]): { main: string; sides: string[]; s
   // 「きつねうどん（汁）」を汁物にしないよう、（ ）を外した名前で見る
   const soups = rest.filter((d) => SOUP.test(d.replace(/[（(].*?[）)]/g, "")));
   const others = rest.filter((d) => !soups.includes(d));
+  // 「わかめごはん、焼き魚」のような日は、焼き魚を主菜にする。「鶏そぼろごはん」はそのまま主菜
+  if (others[0] && FLAVORED_STAPLE.test(others[0]) && !kindsOf(others[0]).length) {
+    const main = others.findIndex((d, n) => n > 0 && kindsOf(d).length > 0);
+    const at = main > 0 ? main : others.length > 2 ? 1 : 0;
+    if (at) others.unshift(...others.splice(at, 1));
+  }
   return { main: others[0] ?? "", sides: others.slice(1), soup: soups.join("、") };
 }
 

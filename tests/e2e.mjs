@@ -295,6 +295,13 @@ try {
   await open("/", "2027-03-05T21:00:00+09:00");
   check("献立表がない月は知らせる", await has("3月の献立表がまだありません"));
 
+  // ----- 間違えて登録した月を消す -----
+  await open("/menu");
+  await press("見る・直す");
+  await press("全部の日を外す");
+  await press("2月の献立を消す");
+  check("間違えて登録した月を消せる", (await has("2月の献立を消しました")) && !Object.keys((await stored()).lunches).length);
+
   // ----- 画面を移っても入れかけが残らない・見た目 -----
   await open("/settings");
   await page.type('input[type="password"]', "abc");
