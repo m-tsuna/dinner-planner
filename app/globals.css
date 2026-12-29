@@ -1,0 +1,38 @@
+@import "tailwindcss";
+
+/* 色の名前。bg-paper・text-ink のように使う */
+@theme {
+  --color-paper: #fdf6ec; /* 温かい生成り（背景） */
+  --color-card: #ffffff;
+  --color-ink: #4a3428; /* こげ茶（文字） */
+  --color-sub: #7a6355; /* 説明の文字 */
+  --color-line: #ecdccb;
+  --color-terra: #de8465; /* くすんだオレンジ（帯・選んだ枠） */
+  --color-terra-deep: #b4533a; /* 大事なボタン（白い文字が読める濃さ） */
+  --color-terra-soft: #fbe9e1;
+  --color-mustard: #f0c75e;
+  --color-mustard-soft: #fdf1cf;
+  --color-leaf-soft: #e9f1de;
+  --color-leaf-deep: #4a6331;
+}
+
+@theme inline {
+  --font-sans: var(--font-maru), "Hiragino Maru Gothic ProN", -apple-system, "Hiragino Sans", sans-serif;
+}
+
+body {
+  font-family: var(--font-sans);
+  color: var(--color-ink);
+  background-color: var(--color-paper);
+  -webkit-text-size-adjust: 100%;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+/* iPhone で入力欄を押したとき、画面が勝手に拡大しないよう 16px 以上にする */
+input,
+select {
+  font-size: 16px;
+}
