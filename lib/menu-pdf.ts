@@ -21,7 +21,7 @@ const SOUP = /(汁|スープ|ポタージュ|ミネストローネ|チャウダ�
 /** 同じ日の料理とみなす、行と行のすき間の上限（実物は約10.5） */
 const LINE_GAP_MAX = 16;
 /** 副菜だと分かる名前 */
-const SIDE = /サラダ|和え|あえ|浸し|ひたし|ナムル|酢の物|漬|きんぴら|ひじき|煮豆/;
+const SIDE = /(サラダ|和え|あえ|浸し|ひたし|ナムル|酢の物|漬物|浅漬け?|甘酢漬け?|きんぴら|きんぴらごぼう|ひじき|ひじきの?煮物?|煮豆)$/;
 /** 「ごはん（胚芽米）」の（ ）を外す */
 const bare = (s: string) => s.replace(/[（(].*?[）)]/g, "").trim();
 const nfkc = (s: string) => s.normalize("NFKC").trim();
@@ -53,13 +53,14 @@ export function joinItems(items: TextItem[]): TextItem[] {
 export function findYearMonth(lines: string[]): { year: number; month: number } | null {
   const all = lines.map((l) => l.normalize("NFKC").replace(/\s/g, "").replace(/(令和(\d{1,2}|元)年|20\d\d年)?\d{1,2}月\d{1,2}日/g, "／"));
   const read = (t: string) => {
-    const r = t.match(/令和(\d{1,2}|元)年/);
-    const w = t.match(/(20\d\d)年/);
-    const base = r ? 2018 + (r[1] === "元" ? 1 : Number(r[1])) : w ? Number(w[1]) : 0;
+    // 「令和8年度」より、「度」の付かない「令和9年」を優先する
+    const years = [...t.matchAll(/(?:令和(\d{1,2}|元)|(20\d\d))年(度?)/g)];
+    const y = years.find((m) => !m[3]) ?? years[0];
+    const base = !y ? 0 : y[2] ? Number(y[2]) : 2018 + (y[1] === "元" ? 1 : Number(y[1]));
     const months = new Set([...t.matchAll(/(\d{1,2})月/g)].map((m) => Number(m[1])).filter((m) => m >= 1 && m <= 12));
     const month = [...months][0];
     // 「令和8年度 1月」は、年度の途中で年が変わるので次の年
-    return base && months.size === 1 ? { year: base + (/年度/.test(t) && month <= 3 ? 1 : 0), month } : null;
+    return base && months.size === 1 ? { year: base + (y[3] && month <= 3 ? 1 : 0), month } : null;
   };
   for (const l of all) if (l.includes("献立") && read(l)) return read(l);
   for (const l of all) if (read(l)) return read(l);
@@ -68,14 +69,18 @@ export function findYearMonth(lines: string[]): { year: number; month: number } 
 
 /** 料理の一覧を、主菜・副菜・汁物に分ける。ごはん・牛乳・果物は外す */
 export function sortDishes(dishes: string[]): { main: string; sides: string[]; soup: string } {
-  const rest = dishes.filter((d) => !STAPLE.test(bare(d)) && !FRUIT.test(bare(d)));
+  const rest = dishes.filter((d) => (kindsOf(d).length > 0 || !STAPLE.test(bare(d))) && !FRUIT.test(bare(d)));
   // 「きつねうどん（汁）」を汁物にしないよう、（ ）を外した名前で見る
   const soups = rest.filter((d) => SOUP.test(bare(d)));
   const others = rest.filter((d) => !soups.includes(d));
   // 「わかめごはん、焼き魚」のような日は、焼き魚を主菜にする。「鶏そぼろごはん」はそのまま主菜
   if (others[0] && FLAVORED_STAPLE.test(bare(others[0])) && !kindsOf(others[0]).length) {
-    const at = others.findIndex((d, n) => n > 0 && !SIDE.test(d));
-    if (at > 0) others.unshift(...others.splice(at, 1));
+    // 肉や魚の料理 → 副菜らしくない料理（3品以上のとき）→ 肉や魚の入った副菜、の順に探す
+    const find = (ok: (d: string) => boolean) => others.findIndex((d, n) => n > 0 && ok(d));
+    const meat = (d: string) => kindsOf(d).length > 0;
+    const side = (d: string) => SIDE.test(bare(d));
+    const at = [find((d) => meat(d) && !side(d)), others.length > 2 ? find((d) => !side(d)) : -1, find(meat)].find((n) => n > 0) ?? 0;
+    if (at) others.unshift(...others.splice(at, 1));
   }
   return { main: others[0] ?? "", sides: others.slice(1), soup: soups.join("、") };
 }

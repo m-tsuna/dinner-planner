@@ -164,3 +164,21 @@ test("出した案の名前が多いときは、新しい方を残す", () => {
   const r = sanitize({ session: { ...currentSession(null, "2027-02-02"), shown } }).session?.shown ?? [];
   assert.deepEqual([r.length, r.at(-1)], [60, "案62"]);
 });
+
+test("主菜の選び方：味の付いた主食の日の、まちがえやすい組み合わせ", () => {
+  const main = (...d: string[]) => sortDishes(d).main;
+  assert.equal(main("わかめごはん", "鮭の南蛮漬け", "かぼちゃの煮物", "みそ汁"), "鮭の南蛮漬け");
+  assert.equal(main("わかめごはん", "鮭の南蛮漬け", "おひたし"), "鮭の南蛮漬け");
+  assert.equal(main("わかめごはん", "かぼちゃの煮物", "鮭の塩焼き"), "鮭の塩焼き");
+  assert.equal(main("わかめごはん", "ひじきハンバーグ", "おひたし"), "ひじきハンバーグ");
+  assert.equal(main("わかめごはん", "ハンバーグ（サラダ添え）", "ツナサラダ"), "ハンバーグ（サラダ添え）");
+  assert.equal(main("ピザトースト", "フライドポテト"), "ピザトースト");
+  assert.equal(main("ごはん（鶏そぼろ）", "おひたし", "みそ汁"), "ごはん（鶏そぼろ）");
+  assert.equal(main("食パン（ツナマヨ）", "牛乳"), "食パン（ツナマヨ）");
+});
+test("年度と年が両方あれば、年を使う。だしの言葉の後ろの肉も見る", () => {
+  assert.deepEqual(findYearMonth(["令和9年1月 令和8年度献立表"]), { year: 2027, month: 1 });
+  assert.deepEqual(kindsOf("かつお節と豚肉の炒め物"), ["pork"]);
+  assert.deepEqual(kindsOf("かつおだしの鶏そぼろ煮"), ["chicken"]);
+  assert.deepEqual(kindsOf("かつお(だし用)"), []);
+});
