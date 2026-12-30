@@ -22,7 +22,6 @@ export function readSettings(v: unknown): Settings {
     people: int(o.people, 1, 10, DEFAULT_SETTINGS.people),
     childAge: int(o.childAge, 1, 12, DEFAULT_SETTINGS.childAge),
     allergens: strs(o.allergens).filter((a) => ALLERGEN_NAMES.includes(a)),
-    otherAllergens: str(o.otherAllergens, MAX_NOTE),
     dislikes: str(o.dislikes, MAX_NOTE),
   };
 }

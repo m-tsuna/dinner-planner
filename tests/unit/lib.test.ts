@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { addDays, dinnerDate, formatYmd, isValidYmd } from "../../lib/dates.ts";
 import { kindsOf, lunchKinds, sameAsLunch, usesProtein } from "../../lib/protein.ts";
-import { ALLERGEN_NAMES, findAllergens, literalOnly } from "../../lib/allergy.ts";
+import { ALLERGEN_NAMES, findAllergens } from "../../lib/allergy.ts";
 import { buildPrompt, dishKey, pickGood, readSuggestions } from "../../lib/suggest.ts";
 import { findYearMonth, mergeLunches, parseMenu, rowProblems, sortDishes, splitDishes, type TextItem } from "../../lib/menu-pdf.ts";
 import { sanitize } from "../../lib/storage.ts";
@@ -56,11 +56,9 @@ test("アレルギーの言い換え", () => {
   const f = (n: string, i: string[], a: string[]) => findAllergens({ name: n, ingredients: i }, a);
   assert.deepEqual(f("サラダ", ["マヨネーズ"], ["卵"]), ["卵"]);
   assert.deepEqual(f("から揚げ", ["たまご"], ["卵"]), ["卵"]);
-  assert.deepEqual(f("から揚げ", ["溶き卵"], ["玉子"]), ["玉子"]);
   assert.deepEqual(f("煮物", ["豆乳"], ["乳"]), []);
   assert.deepEqual(f("グラタン", ["鶏もも"], ["乳", "小麦"]), ["乳", "小麦"]);
   assert.deepEqual(f("焼きそば", ["中華麺"], ["そば"]), []);
-  assert.deepEqual(f("ソテー", ["キウイ"], ["きうい"]), ["きうい"]);
 });
 test("案を確かめて選ぶ（T5〜T8）", () => {
   const found = readSuggestions({ dishes: [
@@ -123,6 +121,8 @@ test("年月：発行日は使わず、献立の行を優先する。読めな�
   assert.deepEqual(findYearMonth(["令和8年12月25日発行令和9年1月献立表"]), { year: 2027, month: 1 });
   assert.deepEqual(findYearMonth(["令和8年12月", "令和9年1月 献立表"]), { year: 2027, month: 1 });
   assert.deepEqual(findYearMonth(["２月令和9年予定献立表"]), { year: 2027, month: 2 });
+  assert.deepEqual(findYearMonth(["令和8年度 1月 予定献立表"]), { year: 2027, month: 1 });
+  assert.deepEqual(findYearMonth(["令和8年度 4月 予定献立表"]), { year: 2026, month: 4 });
   assert.equal(findYearMonth(["献立表", "令和9年"]), null);
   assert.equal(findYearMonth(["令和9年1月・2月 献立表"]), null);
 });
@@ -138,21 +138,25 @@ test("最後の行の料理が多くても、下の料理を落とさない。�
 });
 test("アレルギー：代表的な料理と材料の書き方を見逃さない", () => {
   const cases: Record<string, string[]> = {
-    卵: ["鶏のマヨ焼き", "うずら", "かき玉汁", "天津飯", "溶きたまご", "玉子焼き", "てんぷら", "ニラ玉", "鮭フライ", "とんかつ", "コロッケ", "メンチカツ"],
+    卵: ["鶏のマヨ焼き", "うずら", "かき玉汁", "天津飯", "溶きたまご", "玉子焼き", "てんぷら", "ニラ玉", "鮭フライ", "とんかつ", "コロッケ", "メンチカツ", "はんぺん", "だし巻き"],
     乳: ["モッツァレラ", "パルメザン", "練乳", "マーガリン", "生クリーム", "スキムミルク", "ピザ", "粉チーズ", "カレールウ", "カレールー"],
     小麦: ["鶏の唐揚げ", "から揚げ粉", "コロッケ", "ピザ", "てんぷら", "天ぷら粉", "カレールー", "カレールウ", "パン粉", "焼きそば", "とんかつ", "お麩", "そうめん", "中華そば", "冷やし中華", "担々麺", "蒸し麺"],
     えび: ["むきえび", "海老フライ", "エビ"], かに: ["かにかま", "蟹"], そば: ["そば粉", "蕎麦"], 落花生: ["ピーナッツバター"], くるみ: ["胡桃"],
+    アーモンド: ["アーモンド"], あわび: ["鮑"], いか: ["するめいか"], いくら: ["いくら"], オレンジ: ["オレンジ"], カシューナッツ: ["カシューナッツ"], キウイ: ["キウイ"],
+    牛肉: ["牛切り落とし", "牛すじ", "牛こま", "合いびき肉", "ビーフ"], ごま: ["白ごま", "胡麻油", "すりごま"], さけ: ["鮭", "サーモン", "生さけ"], さば: ["鯖", "さば缶"],
+    大豆: ["豆腐", "しょうゆ", "みそ", "油揚げ"], 鶏肉: ["とりもも肉", "とり肉", "手羽元", "鶏ひき"], バナナ: ["バナナ"], 豚肉: ["豚こま", "ベーコン", "合い挽き肉"],
+    マカダミアナッツ: ["マカダミアナッツ"], もも: ["黄桃"], やまいも: ["長芋", "とろろ"], りんご: ["りんご"], ゼラチン: ["粉ゼラチン"],
   };
   assert.deepEqual(Object.keys(cases), ALLERGEN_NAMES);
   for (const [a, foods] of Object.entries(cases)) for (const f of foods) assert.deepEqual(findAllergens({ name: "料理", ingredients: [f] }, [a]), [a], `${a}：${f}`);
-  for (const [a, f] of [["小麦", "かつお節"], ["小麦", "フルーツ"], ["そば", "焼きそば"], ["乳", "豆乳"], ["卵", "玉ねぎ"], ["卵", "かつお節"], ["卵", "フライドポテト"], ["乳", "フルーツ"]]) assert.deepEqual(findAllergens({ name: "料理", ingredients: [f] }, [a]), [], `${a}：${f}`);
+  for (const [a, f] of [["小麦", "かつお節"], ["小麦", "フルーツ"], ["そば", "焼きそば"], ["乳", "豆乳"], ["卵", "玉ねぎ"], ["卵", "かつお節"], ["卵", "フライドポテト"], ["乳", "フルーツ"], ["牛肉", "牛乳"], ["牛肉", "牛蒡"], ["鶏肉", "鶏卵"], ["もも", "鶏もも"], ["いか", "すいか"]]) assert.deepEqual(findAllergens({ name: "料理", ingredients: [f] }, [a]), [], `${a}：${f}`);
 });
-test("アレルギー：書き足した言葉の、書き方の違い", () => {
-  const hit = (a: string, f: string) => findAllergens({ name: "料理", ingredients: [f] }, [a]).length === 1;
-  for (const [a, f] of [["ごま", "白胡麻"], ["さば", "鯖"], ["鶏卵", "溶き卵"], ["卵アレルギー", "溶き卵"], ["小麦粉", "パン粉"], ["牛乳", "バター"], ["もも", "黄桃"], ["鮭", "サーモン"], ["大豆", "しょうゆ"], ["いくら", "いくら"], ["魚", "アジ"], ["魚", "シャケ"], ["魚", "ホッケ"], ["魚", "ツナ缶"], ["魚介類", "むきえび"], ["パクチー", "ぱくちー"]]) assert.ok(hit(a, f), `${a}：${f}`);
-  for (const [a, f] of [["もも", "鶏もも"], ["ごま", "ごはん"], ["牛肉", "牛乳"], ["かき", "かき玉"]]) assert.ok(!hit(a, f), `${a}：${f}`);
-  assert.deepEqual(findAllergens({ name: "トマト煮", ingredients: ["鶏もも"], note: "チーズをのせてまろやか" }, ["乳"]), ["乳"]);
-  assert.deepEqual(literalOnly("ごま、パクチー、鶏卵"), ["パクチー"]);
+test("アレルギー：ひとこと（note）の読み違いをしない", () => {
+  const f = (note: string, a: string) => findAllergens({ name: "煮物", ingredients: ["大根"], note }, [a]).length;
+  assert.equal(f("チーズをのせてまろやか", "乳"), 1);
+  assert.equal(f("カニの風味", "かに"), 1);
+  assert.equal(f("お肉がやわらかに、まろやかに仕上がります", "かに"), 0);
+  assert.equal(f("やわらかいから食べやすい", "いか"), 0);
 });
 test("足した食材は、書き方が違っても見つける", () => {
   assert.equal(usesProtein("えび", ["むきエビ"]), true);
@@ -175,10 +179,14 @@ test("加工肉・合いびき・鶏卵・シーチキンの種類", () => {
   assert.equal(usesProtein("ベーコン", ["ベーコン"]), true);
   assert.deepEqual(kindsOf("合挽肉").sort(), ["beef", "pork"]);
   assert.deepEqual([kindsOf("鶏卵"), kindsOf("シーチキン")], [["egg"], ["fish"]]);
+  assert.deepEqual(lunchKinds("肉じゃが", ["かつおだし", "豚もも肉"]), ["pork"]);
+  assert.deepEqual(kindsOf("かつおのたたき"), ["fish"]);
   assert.deepEqual(lunchKinds("カレーライス", ["鶏卵", "豚もも肉"]), ["pork"]);
 });
 test("味の付いた主食は、おかずがあれば主菜にしない", () => {
   assert.deepEqual(sortDishes(["わかめごはん", "鮭の塩焼き", "おひたし", "みそ汁"]), { main: "鮭の塩焼き", sides: ["わかめごはん", "おひたし"], soup: "みそ汁" });
+  assert.equal(sortDishes(["わかめごはん", "ハンバーグ", "ツナサラダ", "みそ汁"]).main, "ハンバーグ");
+  assert.deepEqual(sortDishes(["ごはん（胚芽米）", "鮭の塩焼き", "おひたし"]), { main: "鮭の塩焼き", sides: ["おひたし"], soup: "" });
   assert.equal(sortDishes(["鶏そぼろごはん", "おひたし"]).main, "鶏そぼろごはん");
   assert.equal(sortDishes(["カレーライス", "サラダ"]).main, "カレーライス");
 });

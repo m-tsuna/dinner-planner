@@ -5,7 +5,7 @@ import { useState } from "react";
 import { LoginBox } from "@/components/login-box";
 import { Card, ErrorNote, INPUT, PageHeader } from "@/components/ui";
 import { useAppData, useLeaveCount } from "@/components/use-app-data";
-import { ALLERGEN_NAMES, literalOnly } from "@/lib/allergy";
+import { ALLERGEN_NAMES, MAIN_ALLERGENS } from "@/lib/allergy";
 import { MAX_NOTE } from "@/lib/config";
 import { clearSuggestions } from "@/lib/session";
 import { update } from "@/lib/storage";
@@ -19,6 +19,20 @@ export function SettingsView() {
   // 前提が変わったら、前の前提で出した案は消す（アレルギーを足したあとに古い案が残らないように）
   const set = (c: Partial<Settings>) =>
     update((now) => ({ settings: { ...now.settings, ...c }, session: clearSuggestions(now.session) }));
+
+  const others = ALLERGEN_NAMES.filter((a) => !MAIN_ALLERGENS.includes(a));
+  const allergenButtons = (label: string, names: string[]) => (
+    <div role="group" aria-label={label} className="flex flex-wrap gap-2">
+      {names.map((a) => {
+        const on = s.allergens.includes(a);
+        return (
+          <button key={a} type="button" aria-pressed={on} onClick={() => set({ allergens: on ? s.allergens.filter((x) => x !== a) : [...s.allergens, a] })} className={`min-h-12 rounded-full border-2 px-4 font-bold ${on ? "border-terra bg-terra-soft text-terra-deep" : "border-line bg-white"}`}>
+            {on && "✓ "}{a}
+          </button>
+        );
+      })}
+    </div>
+  );
 
   return (
     <>
@@ -42,24 +56,14 @@ export function SettingsView() {
         </Card>
         <Card className="space-y-3">
           <h2 className="text-lg font-bold">アレルギー</h2>
-          <div role="group" aria-label="アレルギー" className="flex flex-wrap gap-2">
-            {ALLERGEN_NAMES.map((a) => {
-              const on = s.allergens.includes(a);
-              return (
-                <button key={a} type="button" aria-pressed={on} onClick={() => set({ allergens: on ? s.allergens.filter((x) => x !== a) : [...s.allergens, a] })} className={`min-h-12 rounded-full border-2 px-4 font-bold ${on ? "border-terra bg-terra-soft text-terra-deep" : "border-line bg-white"}`}>
-                  {on && "✓ "}{a}
-                </button>
-              );
-            })}
-          </div>
-          <label className="block font-bold">ほかのアレルギー（「、」で区切る）
-            <input value={s.otherAllergens} maxLength={MAX_NOTE} placeholder="例：キウイ、ごま" onChange={(e) => set({ otherAllergens: e.target.value })} className={`${INPUT} mt-1 font-normal`} />
-          </label>
-          {literalOnly(s.otherAllergens).length > 0 && (
-            <p role="status" className="text-sm">「{literalOnly(s.otherAllergens).join("」「")}」は、漢字など別の書き方までは調べられません → 別の書き方も「、」で区切って足してください</p>
-          )}
+          {allergenButtons("アレルギー", MAIN_ALLERGENS)}
+          {/* 選んだものが隠れて見えなくならないよう、選んであるときは最初から開いておく */}
+          <details open={others.some((a) => s.allergens.includes(a)) || undefined}>
+            <summary className="flex min-h-11 cursor-pointer items-center font-bold text-terra-deep underline">ほかの食材を見る</summary>
+            <div className="pt-2">{allergenButtons("ほかのアレルギー", others)}</div>
+          </details>
           <p className="rounded-2xl bg-mustard-soft px-4 py-3 text-sm font-bold">アレルギーは、作る前に必ず自分でも確かめてください</p>
-          {s.allergens.includes("小麦") && <p className="text-sm">しょうゆなどの調味料に含まれる小麦は、調べていません</p>}
+          <p className="text-sm">コンソメ・ルウ・しょうゆなど、市販の調味料の中身までは調べられません。袋の表示を見てください。一覧にない食材は、下の「苦手なもの」に書けますが、AI に伝えるだけで、入っていないかの確認はしません。</p>
         </Card>
         <Card>
           <label className="block font-bold">苦手なもの <span className="text-sm font-medium text-sub">（なくてもよい）</span>

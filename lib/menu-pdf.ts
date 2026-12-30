@@ -20,6 +20,10 @@ const FRUIT = /^(みかん|りんご|バナナ|オレンジ|いちご|苺|キウ
 const SOUP = /(汁|スープ|ポタージュ|ミネストローネ|チャウダー)$/;
 /** 同じ日の料理とみなす、行と行のすき間の上限（実物は約10.5） */
 const LINE_GAP_MAX = 16;
+/** 副菜だと分かる名前 */
+const SIDE = /サラダ|和え|あえ|浸し|ひたし|ナムル|酢の物|漬|きんぴら|ひじき|煮豆/;
+/** 「ごはん（胚芽米）」の（ ）を外す */
+const bare = (s: string) => s.replace(/[（(].*?[）)]/g, "").trim();
 const nfkc = (s: string) => s.normalize("NFKC").trim();
 
 /**
@@ -51,9 +55,11 @@ export function findYearMonth(lines: string[]): { year: number; month: number } 
   const read = (t: string) => {
     const r = t.match(/令和(\d{1,2}|元)年/);
     const w = t.match(/(20\d\d)年/);
-    const year = r ? 2018 + (r[1] === "元" ? 1 : Number(r[1])) : w ? Number(w[1]) : 0;
+    const base = r ? 2018 + (r[1] === "元" ? 1 : Number(r[1])) : w ? Number(w[1]) : 0;
     const months = new Set([...t.matchAll(/(\d{1,2})月/g)].map((m) => Number(m[1])).filter((m) => m >= 1 && m <= 12));
-    return year && months.size === 1 ? { year, month: [...months][0] } : null;
+    const month = [...months][0];
+    // 「令和8年度 1月」は、年度の途中で年が変わるので次の年
+    return base && months.size === 1 ? { year: base + (/年度/.test(t) && month <= 3 ? 1 : 0), month } : null;
   };
   for (const l of all) if (l.includes("献立") && read(l)) return read(l);
   for (const l of all) if (read(l)) return read(l);
@@ -62,15 +68,14 @@ export function findYearMonth(lines: string[]): { year: number; month: number } 
 
 /** 料理の一覧を、主菜・副菜・汁物に分ける。ごはん・牛乳・果物は外す */
 export function sortDishes(dishes: string[]): { main: string; sides: string[]; soup: string } {
-  const rest = dishes.filter((d) => !STAPLE.test(d) && !FRUIT.test(d));
+  const rest = dishes.filter((d) => !STAPLE.test(bare(d)) && !FRUIT.test(bare(d)));
   // 「きつねうどん（汁）」を汁物にしないよう、（ ）を外した名前で見る
-  const soups = rest.filter((d) => SOUP.test(d.replace(/[（(].*?[）)]/g, "")));
+  const soups = rest.filter((d) => SOUP.test(bare(d)));
   const others = rest.filter((d) => !soups.includes(d));
   // 「わかめごはん、焼き魚」のような日は、焼き魚を主菜にする。「鶏そぼろごはん」はそのまま主菜
-  if (others[0] && FLAVORED_STAPLE.test(others[0]) && !kindsOf(others[0]).length) {
-    const main = others.findIndex((d, n) => n > 0 && kindsOf(d).length > 0);
-    const at = main > 0 ? main : others.length > 2 ? 1 : 0;
-    if (at) others.unshift(...others.splice(at, 1));
+  if (others[0] && FLAVORED_STAPLE.test(bare(others[0])) && !kindsOf(others[0]).length) {
+    const at = others.findIndex((d, n) => n > 0 && !SIDE.test(d));
+    if (at > 0) others.unshift(...others.splice(at, 1));
   }
   return { main: others[0] ?? "", sides: others.slice(1), soup: soups.join("、") };
 }

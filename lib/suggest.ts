@@ -1,6 +1,6 @@
 // AI が出した案を確かめて選ぶ・AI への頼み方を作る（通信はしない）
 import { ASK_COUNT, SHOW_COUNT } from "./config.ts";
-import { allergyNames, findAllergens, normalizeFood } from "./allergy.ts";
+import { findAllergens, normalizeFood } from "./allergy.ts";
 import { usesProtein } from "./protein.ts";
 import { DISH_KINDS, type Suggestion, type SuggestRequest } from "./types.ts";
 
@@ -40,7 +40,7 @@ export function readSuggestions(raw: unknown): Suggestion[] {
 
 /** 決まりに合う案だけを残す。already はすでに合格した案 */
 export function pickGood(found: Suggestion[], req: SuggestRequest, already: Suggestion[] = []): Suggestion[] {
-  const allergies = allergyNames(req.settings);
+  const allergies = req.settings.allergens;
   const used = new Set([...req.recent, ...req.shown, ...already.map((s) => s.name)].map(dishKey));
   const lunchNames = req.lunch ? [req.lunch.main, ...req.lunch.sides, req.lunch.soup] : [];
   for (const n of lunchNames) if (n) used.add(dishKey(n));
@@ -59,7 +59,7 @@ export function pickGood(found: Suggestion[], req: SuggestRequest, already: Sugg
 
 export function buildPrompt(req: SuggestRequest): string {
   const { settings: s, lunch } = req;
-  const allergies = allergyNames(s);
+  const allergies = s.allergens;
   const list = (a: string[]) => (a.length ? a.join("、") : "なし");
   return `あなたは、保育園の給食の献立を考える管理栄養士です。家庭の「明日の夕飯」の主菜の案を${ASK_COUNT}個考えてください。
 

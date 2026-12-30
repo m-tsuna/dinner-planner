@@ -13,7 +13,6 @@ import { addDays, dinnerDate, formatYmd } from "@/lib/dates";
 import { sameAsLunch } from "@/lib/protein";
 import { buildRequest, changeSession, currentSession } from "@/lib/session";
 import { getData, update } from "@/lib/storage";
-import { allergyNames } from "@/lib/allergy";
 import type { Session, Suggestion } from "@/lib/types";
 
 const OFFLINE = "インターネットにつながりませんでした → 電波を確かめて、もう一度押してください（選んだ食材は残っています）";
@@ -231,7 +230,7 @@ export function DinnerView() {
                     <button type="button" onClick={() => decide(d)} className={`${BTN_MAIN} w-full`}>これにする</button>
                   </Card>
                 ))}
-                {allergyNames(data.settings).length > 0 && <p className="px-1 text-sm font-bold">アレルギーは、作る前に必ず自分でも確かめてください</p>}
+                {data.settings.allergens.length > 0 && <p className="px-1 text-sm font-bold">アレルギーは、作る前に必ず自分でも確かめてください</p>}
                 <button type="button" onClick={ask} className={`${BTN_SUB} w-full`}>別の案を出す</button>
               </section>
             )}

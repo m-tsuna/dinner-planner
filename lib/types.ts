@@ -20,8 +20,6 @@ export type Settings = {
   childAge: number;
   /** 一覧から選んだアレルギー（lib/allergy.ts の名前） */
   allergens: string[];
-  /** 一覧にないアレルギー。「、」で区切って入れる */
-  otherAllergens: string;
   /** 苦手なもの */
   dislikes: string;
 };
