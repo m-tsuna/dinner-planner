@@ -1,5 +1,8 @@
 # あしたの夕飯（dinner-planner）
 
+公開 URL（使うには合言葉が要ります）：
+https://dinner-planner-pearl.vercel.app
+
 保育園の給食とかぶらない「明日の夕飯」を、前日の夜にすばやく決めるための Web アプリです。
 
 <img src="docs/screenshot.png" alt="給食を見て食材を選び、夕飯の案が出た画面（にせの献立）" width="300">
