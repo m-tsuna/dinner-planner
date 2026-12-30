@@ -13,7 +13,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 - いま：MVP（F-01〜F-08）を公開済み（2026-12-30）https://dinner-planner-pearl.vercel.app ／ GitHub m-tsuna/dinner-planner
 - iPhone の実機で確認済み（T9 も合格、2026-12-30）。main に push すると Vercel が自動で公開する
-- 次：記事 → T14（夜に使って時間を測る）
+- 記事も公開し、課題は完了（2026-12-30）
+- 次：T14（ふだんの夜に使い、2分くらいで決まるか確かめる）。発展アイデアは「買い物リストを出す」
 - 細かい経緯と記事の材料は `作業記録.md`（GitHub には載せない）
 
 ## 使う技術
