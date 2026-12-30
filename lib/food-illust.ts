@@ -34,8 +34,12 @@ const RULES: [string, RegExp][] = [
   ["キャベツ", /キャベツ/],
 ];
 
+/** 食材の言葉が入っているのに別の食材のもの。合う絵が無いので、お皿の絵にする */
+const DIFFERENT = /シーチキン|サケルチーズ|(エビ|海老)(イモ|芋)|ネギトロ|タマゴ茸|卵豆腐|玉子豆腐/;
+
 /** 使う絵の名前。合うものが無ければ null（お皿の絵になる） */
 export function foodIllustKey(name: string): string | null {
-  const n = normalizeFood(name);
+  const n = normalizeFood(name).replace(/エビスカボチャ/, "カボチャ");
+  if (DIFFERENT.test(n)) return null;
   return RULES.find(([, re]) => re.test(n))?.[0] ?? null;
 }
