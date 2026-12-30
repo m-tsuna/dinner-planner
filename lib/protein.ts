@@ -14,7 +14,7 @@ const MEAT_OR_FISH: Kind[] = ["chicken", "pork", "beef", "fish"];
 
 export function kindsOf(text: string): Kind[] {
   // だしに使う花かつお、かつお節、鶏がらスープは、おかずの種類に数えない
-  const t = text.normalize("NFKC").replace(/鶏卵/g, "卵").replace(/シーチキン/g, "ツナ").replace(/(かつお|カツオ|鰹|煮干し?|いりこ)の?\(?(だし|出汁|節)[^,、]*/g, "").replace(/花かつお|かつお節|鰹節|鶏(ガラ|がら)[^,、]*/g, "");
+  const t = text.normalize("NFKC").replace(/鶏卵/g, "卵").replace(/シーチキン/g, "ツナ").replace(/(かつお|カツオ|鰹|煮干し?|いりこ)の?\(?(だし|出汁|節)(用)?(\([^)]*\)|\))?/g, "").replace(/花かつお|かつお節|鰹節|鶏(ガラ|がら)[^,、]*/g, "");
   return PATTERNS.filter(([, re]) => re.test(t)).map(([k]) => k);
 }
 
@@ -26,7 +26,9 @@ export function lunchKinds(main: string, ingredients: string[]): Kind[] {
   const kinds = kindsOf(main);
   if (kinds.some((k) => MEAT_OR_FISH.includes(k))) return kinds;
   for (const i of ingredients) {
-    const found = kindsOf(i).filter((k) => MEAT_OR_FISH.includes(k));
+    // 「かつお節・さば節」「煮干しだしの素（いわし）」のような、だしの材料の魚は数えない
+    const stock = /だし|ダシ|出汁|節|煮干/.test(i);
+    const found = kindsOf(i).filter((k) => MEAT_OR_FISH.includes(k) && !(stock && k === "fish"));
     if (found.length) return [...kinds, ...found];
   }
   return kinds;

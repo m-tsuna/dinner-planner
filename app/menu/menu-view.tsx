@@ -8,6 +8,7 @@ import { BTN_MAIN, BTN_SUB, Card, ErrorNote, INPUT, PageHeader } from "@/compone
 import { useAppData, useLeaveCount } from "@/components/use-app-data";
 import { todayYmd, toYmd, weekdayOf } from "@/lib/dates";
 import { mergeLunches, parseMenu, rowProblems, splitDishes, type MenuRow } from "@/lib/menu-pdf";
+import { kindsOf } from "@/lib/protein";
 import { clearSuggestions } from "@/lib/session";
 import { update } from "@/lib/storage";
 import { KIND_LABEL, KINDS } from "@/lib/types";
@@ -156,7 +157,7 @@ function MenuEditor() {
                     </button>
                     {open === n && (
                       <div className="mt-3 space-y-3 border-t border-line pt-3 text-sm font-bold">
-                        <label className="block">主菜<input value={r.main} maxLength={60} onChange={(e) => edit(n, { main: e.target.value })} className={INPUT} /></label>
+                        <label className="block">主菜<input value={r.main} maxLength={60} onChange={(e) => { const kinds = kindsOf(e.target.value); edit(n, { main: e.target.value, ...(kinds.length ? { kinds } : {}) }); }} className={INPUT} /></label>
                         <Sides value={r.sides} onChange={(sides) => edit(n, { sides })} />
                         <label className="block">汁物<input value={r.soup} maxLength={60} onChange={(e) => edit(n, { soup: e.target.value })} className={INPUT} /></label>
                         <div role="group" aria-label="主菜の種類">
