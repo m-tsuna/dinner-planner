@@ -3,7 +3,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { addDays, dinnerDate, formatYmd, isValidYmd } from "../../lib/dates.ts";
 import { kindsOf, lunchKinds, sameAsLunch, usesProtein } from "../../lib/protein.ts";
-import { ALLERGEN_NAMES, findAllergens } from "../../lib/allergy.ts";
 import { buildPrompt, dishKey, pickGood, readSuggestions } from "../../lib/suggest.ts";
 import { findYearMonth, mergeLunches, parseMenu, rowProblems, sortDishes, splitDishes, type TextItem } from "../../lib/menu-pdf.ts";
 import { sanitize } from "../../lib/storage.ts";
@@ -52,26 +51,18 @@ test("選んだタンパク質が入っているか", () => {
   assert.equal(usesProtein("鮭", ["さば"]), false);
   assert.equal(usesProtein("ちくわ", ["ちくわ"]), true);
 });
-test("アレルギーの言い換え", () => {
-  const f = (n: string, i: string[], a: string[]) => findAllergens({ name: n, ingredients: i }, a);
-  assert.deepEqual(f("サラダ", ["マヨネーズ"], ["卵"]), ["卵"]);
-  assert.deepEqual(f("から揚げ", ["たまご"], ["卵"]), ["卵"]);
-  assert.deepEqual(f("煮物", ["豆乳"], ["乳"]), []);
-  assert.deepEqual(f("グラタン", ["鶏もも"], ["乳", "小麦"]), ["乳", "小麦"]);
-  assert.deepEqual(f("焼きそば", ["中華麺"], ["そば"]), []);
-});
 test("案を確かめて選ぶ（T5〜T8）", () => {
   const found = readSuggestions({ dishes: [
-    dish("鶏の照り焼き", ["鶏もも"]), dish("鶏肉のケチャップ煮", ["鶏もも", "玉ねぎ"]), dish("親子煮", ["鶏もも", "卵"]),
+    dish("鶏の照り焼き", ["鶏もも"]), dish("鶏肉のケチャップ煮", ["鶏もも", "玉ねぎ"]), 
     dish("そぼろ丼", ["鶏ひき"]), dish("鶏の塩焼き", ["鶏もも"]), dish("鶏の塩焼", ["鶏もも"]), dish("クリーム煮", ["鶏もも", "人参"]), { name: 1 }, null,
   ] });
-  const settings = { ...DEFAULT_SETTINGS, allergens: ["卵"] };
+  const settings = { ...DEFAULT_SETTINGS, dislikes: "なす" };
   const good = pickGood(found, req({ settings, recent: ["鶏の照焼"], vegetables: ["にんじん"] }));
   assert.deepEqual(good.map((g) => g.name), ["クリーム煮", "鶏肉のケチャップ煮", "鶏の塩焼き"]);
   assert.equal(dishKey("鶏の照り焼き"), dishKey("鶏の照焼"));
   assert.deepEqual(readSuggestions("こわれた返事"), []);
   const p = buildPrompt(req({ settings, lunch: { main: "豚のみそ焼き", sides: [], soup: "", kinds: ["pork"] } }));
-  assert.ok(p.includes("豚のみそ焼き") && p.includes("使えない食材：卵"));
+  assert.ok(p.includes("豚のみそ焼き") && p.includes("苦手なもの：なす"));
 });
 test("献立の年月と料理の分け方", () => {
   assert.deepEqual(findYearMonth(["令和 ９年 ２月 予定献立表"]), { year: 2027, month: 2 });
@@ -103,10 +94,10 @@ test("F-01 表を日ごとに分ける。2日分の欄は両方に入る", () =>
   assert.deepEqual(Object.keys(mergeLunches(old, m.rows, 2027, 2)).sort(), ["2027-01-05", "2027-02-01", "2027-02-02", "2027-02-15"]);
 });
 test("壊れた保存データは、壊れた項目だけ外す", () => {
-  const d = sanitize({ lunches: { "2027-02-01": { main: "煮魚", sides: "x", kinds: ["fish", "?"] }, "2027-99-01": { main: "a" } }, decisions: { "2027-02-01": { name: "カレー" }, "2026-01-01": { name: "古い" }, "2027-02-02": null }, settings: { people: -1, childAge: 5, allergens: ["卵", "?"] }, customProteins: ["ぶり", 3, "ぶり"], session: "x" }, "2027-02-03");
+  const d = sanitize({ lunches: { "2027-02-01": { main: "煮魚", sides: "x", kinds: ["fish", "?"] }, "2027-99-01": { main: "a" } }, decisions: { "2027-02-01": { name: "カレー" }, "2026-01-01": { name: "古い" }, "2027-02-02": null }, settings: { people: -1, childAge: 5, allergens: ["卵"] }, customProteins: ["ぶり", 3, "ぶり"], session: "x" }, "2027-02-03");
   assert.deepEqual(d.lunches, { "2027-02-01": { main: "煮魚", sides: [], soup: "", kinds: ["fish"] } });
   assert.deepEqual(Object.keys(d.decisions), ["2027-02-01"]);
-  assert.deepEqual([d.settings.people, d.settings.childAge, d.settings.allergens, d.customProteins, d.session], [3, 5, ["卵"], ["ぶり"], null]);
+  assert.deepEqual([d.settings.people, d.settings.childAge, d.customProteins, d.session, "allergens" in d.settings], [3, 5, ["ぶり"], null, false]);
   assert.deepEqual(sanitize(null).lunches, {});
 });
 test("途中の値：同じ夜は残り、次の夜は新しく始まる", () => {
@@ -136,28 +127,6 @@ test("最後の行の料理が多くても、下の料理を落とさない。�
     ...row(744, "1", "月", ["ごはん", "焼き魚", "みそ汁"]), ...row(704, "2", "火", ["ごはん", "煮魚", "みそ汁"]), ...row(664, "3", "水", ["ごはん", "豚肉炒め", "煮物", "おひたし", "みそ汁"]), t("アレルギーは各家庭で確認してください", 75, 595)]]);
   assert.deepEqual([m.rows[2].main, m.rows[2].sides, m.rows[2].soup], ["豚肉炒め", ["煮物", "おひたし"], "みそ汁"]);
 });
-test("アレルギー：代表的な料理と材料の書き方を見逃さない", () => {
-  const cases: Record<string, string[]> = {
-    卵: ["鶏のマヨ焼き", "うずら", "かき玉汁", "天津飯", "溶きたまご", "玉子焼き", "てんぷら", "ニラ玉", "鮭フライ", "とんかつ", "コロッケ", "メンチカツ", "はんぺん", "だし巻き"],
-    乳: ["モッツァレラ", "パルメザン", "練乳", "マーガリン", "生クリーム", "スキムミルク", "ピザ", "粉チーズ", "カレールウ", "カレールー"],
-    小麦: ["鶏の唐揚げ", "から揚げ粉", "コロッケ", "ピザ", "てんぷら", "天ぷら粉", "カレールー", "カレールウ", "パン粉", "焼きそば", "とんかつ", "お麩", "そうめん", "中華そば", "冷やし中華", "担々麺", "蒸し麺"],
-    えび: ["むきえび", "海老フライ", "エビ"], かに: ["かにかま", "蟹"], そば: ["そば粉", "蕎麦"], 落花生: ["ピーナッツバター"], くるみ: ["胡桃"],
-    アーモンド: ["アーモンド"], あわび: ["鮑"], いか: ["するめいか"], いくら: ["いくら"], オレンジ: ["オレンジ"], カシューナッツ: ["カシューナッツ"], キウイ: ["キウイ"],
-    牛肉: ["牛切り落とし", "牛すじ", "牛こま", "合いびき肉", "ビーフ"], ごま: ["白ごま", "胡麻油", "すりごま"], さけ: ["鮭", "サーモン", "生さけ"], さば: ["鯖", "さば缶"],
-    大豆: ["豆腐", "しょうゆ", "みそ", "油揚げ"], 鶏肉: ["とりもも肉", "とり肉", "手羽元", "鶏ひき"], バナナ: ["バナナ"], 豚肉: ["豚こま", "ベーコン", "合い挽き肉"],
-    マカダミアナッツ: ["マカダミアナッツ"], もも: ["黄桃"], やまいも: ["長芋", "とろろ"], りんご: ["りんご"], ゼラチン: ["粉ゼラチン"],
-  };
-  assert.deepEqual(Object.keys(cases), ALLERGEN_NAMES);
-  for (const [a, foods] of Object.entries(cases)) for (const f of foods) assert.deepEqual(findAllergens({ name: "料理", ingredients: [f] }, [a]), [a], `${a}：${f}`);
-  for (const [a, f] of [["小麦", "かつお節"], ["小麦", "フルーツ"], ["そば", "焼きそば"], ["乳", "豆乳"], ["卵", "玉ねぎ"], ["卵", "かつお節"], ["卵", "フライドポテト"], ["乳", "フルーツ"], ["牛肉", "牛乳"], ["牛肉", "牛蒡"], ["鶏肉", "鶏卵"], ["もも", "鶏もも"], ["いか", "すいか"]]) assert.deepEqual(findAllergens({ name: "料理", ingredients: [f] }, [a]), [], `${a}：${f}`);
-});
-test("アレルギー：ひとこと（note）の読み違いをしない", () => {
-  const f = (note: string, a: string) => findAllergens({ name: "煮物", ingredients: ["大根"], note }, [a]).length;
-  assert.equal(f("チーズをのせてまろやか", "乳"), 1);
-  assert.equal(f("カニの風味", "かに"), 1);
-  assert.equal(f("お肉がやわらかに、まろやかに仕上がります", "かに"), 0);
-  assert.equal(f("やわらかいから食べやすい", "いか"), 0);
-});
 test("足した食材は、書き方が違っても見つける", () => {
   assert.equal(usesProtein("えび", ["むきエビ"]), true);
   assert.equal(usesProtein("えび", ["海老"]), true);
@@ -168,7 +137,7 @@ test("条件が変わったかを、送る中身で比べられる", () => {
   const data = { ...sanitize(null), session: { ...currentSession(null, "2027-02-02"), protein: "鮭", suggestions: [dish("鮭の塩焼き", ["鮭"])], shown: ["鮭の塩焼き"] } };
   const a = JSON.stringify(buildRequest(data, "2027-02-02"));
   assert.equal(JSON.stringify(buildRequest(sanitize(JSON.parse(JSON.stringify(data)), "2027-02-01"), "2027-02-02")), a);
-  assert.notEqual(JSON.stringify(buildRequest({ ...data, settings: { ...data.settings, allergens: ["卵"] } }, "2027-02-02")), a);
+  assert.notEqual(JSON.stringify(buildRequest({ ...data, settings: { ...data.settings, dislikes: "なす" } }, "2027-02-02")), a);
   assert.notEqual(JSON.stringify(buildRequest({ ...data, lunches: { "2027-02-02": { main: "煮魚", sides: [], soup: "", kinds: ["fish"] } } }, "2027-02-02")), a);
   assert.equal(buildRequest(data, "2027-02-03"), null); // 次の夜になったら、食材から選び直す
   assert.deepEqual([clearSuggestions(data.session)?.suggestions, clearSuggestions(data.session)?.protein], [[], "鮭"]);

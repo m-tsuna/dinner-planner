@@ -15,7 +15,7 @@ export const KEEP_DECISION_DAYS = 60;
 export const SHOW_COUNT = 3;
 export const ASK_COUNT = 6;
 
-export const DEFAULT_SETTINGS: Settings = { people: 3, childAge: 3, allergens: [], dislikes: "" };
+export const DEFAULT_SETTINGS: Settings = { people: 3, childAge: 3, dislikes: "" };
 
 /** インスタの検索。言葉はアプリに渡らないので、コピーして本人が貼り付ける */
 export const INSTAGRAM_SEARCH_URL = "https://www.instagram.com/explore/search/";

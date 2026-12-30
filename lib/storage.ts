@@ -1,6 +1,5 @@
 // 保存（その iPhone の中の localStorage だけ）
 // 読み込んだデータを1つだけ持ち、変わったら画面に知らせる（useSyncExternalStore で使う）
-import { ALLERGEN_NAMES } from "./allergy.ts";
 import { DEFAULT_SETTINGS, KEEP_DECISION_DAYS, MAX_ITEMS, MAX_NAME, MAX_NOTE } from "./config.ts";
 import { addDays, isValidYmd, todayYmd } from "./dates.ts";
 import { readSuggestions } from "./suggest.ts";
@@ -21,7 +20,6 @@ export function readSettings(v: unknown): Settings {
   return {
     people: int(o.people, 1, 10, DEFAULT_SETTINGS.people),
     childAge: int(o.childAge, 1, 12, DEFAULT_SETTINGS.childAge),
-    allergens: strs(o.allergens).filter((a) => ALLERGEN_NAMES.includes(a)),
     dislikes: str(o.dislikes, MAX_NOTE),
   };
 }

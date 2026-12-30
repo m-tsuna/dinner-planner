@@ -39,8 +39,8 @@ const gemini = http.createServer((req, res) => {
     if (mode === "busy") return res.writeHead(503).end("{}");
     if (mode === "slow") await sleep(1500);
     const p = lastPrompt.match(/主役の食材は「(.+?)」/)[1];
-    const dishes = mode === "egg"
-      ? ["A", "B", "C", "D", "E"].map((x) => ({ name: `${p}の卵とじ${x}${n}`, kind: "simmer", ingredients: [p, "卵"], note: "やわらかい" }))
+    const dishes = mode === "wrong"
+      ? ["A", "B", "C", "D", "E"].map((x) => ({ name: `ちくわの煮物${x}${n}`, kind: "simmer", ingredients: ["ちくわ"], note: "やわらかい" }))
       : (n % 2 ? ["ケチャップ炒め", "クリーム煮", "カレー炒め", "スープ", "チーズ焼き"] : ["みそ焼き", "甘辛煮", "塩炒め", "シチュー", "パン粉焼き"]).map((x, i) => ({ name: `${p}の${x}${n > 2 ? n : ""}`, kind: ["stirfry", "simmer", "stirfry", "soup", "bake"][i], ingredients: [p, "玉ねぎ", "しょうゆ"], note: "甘めの味で食べやすい" }));
     res.setHeader("content-type", "application/json");
     res.end(JSON.stringify({ candidates: [{ content: { parts: [{ text: mode === "broken" ? "{こわれた" : JSON.stringify({ dishes }) }] } }] }));
@@ -216,17 +216,16 @@ try {
   await press("足す");
   check("F-03 足した食材が選ばれ、魚の印も付く", (await pressed()).includes("ぶり") && (await marked()).join() === "鮭,ぶり", (await marked()).join());
 
-  // ----- アレルギー -----
+  // ----- 設定・使えない案 -----
   await open("/settings");
-  await press("卵");
   await page.type('input[placeholder="例：なす、きのこ"]', "なす");
   await shot("settings");
   await open("/");
-  mode = "egg";
+  mode = "wrong";
   const before = calls;
   await press("献立を考える");
-  check("T7 卵の案しか来なければ1つも出さず、理由を出す", (await has("条件に合う案が見つかりませんでした")) && (await dishes()).length === 0 && calls - before === 3, `${calls - before}回`);
-  check("F-08 アレルギーと苦手なものを伝えている", lastPrompt.includes("使えない食材：卵") && lastPrompt.includes("苦手なもの：なす"));
+  check("選んだ食材を使わない案しか来なければ、理由を出す", (await has("条件に合う案が見つかりませんでした")) && (await dishes()).length === 0 && calls - before === 3, `${calls - before}回`);
+  check("F-08 苦手なものを伝えている", lastPrompt.includes("苦手なもの：なす"));
 
   // ----- うまくいかないとき -----
   mode = "busy";
@@ -244,7 +243,7 @@ try {
   check("待っている間に食材を変えたら、前の返事は使わない", (await dishes()).length === 0 && (await pressed()).join() === "鮭,玉ねぎ", (await dishes()).join());
   mode = "ok";
 
-  // ----- 待っている間に、別の画面で条件を変える（アレルギー） -----
+  // ----- 待っている間に、別の画面で条件を変える -----
   const nav = async (href) => {
     await page.click(`nav a[href="${href}"]`);
     await page.waitForFunction((h) => location.pathname === h, {}, href);
@@ -253,10 +252,10 @@ try {
   mode = "slow";
   await press("献立を考える");
   await nav("/settings");
-  await press("乳");
+  await page.select("main select", "5");
   await sleep(2200);
   await nav("/");
-  check("待っている間にアレルギーを足したら、前の条件の案は出ない", (await has("待っている間に条件が変わった")) && !(await stored()).session.suggestions.length);
+  check("待っている間に設定を変えたら、前の条件の案は出ない", (await has("待っている間に条件が変わった")) && !(await stored()).session.suggestions.length);
   mode = "ok";
   await press("献立を考える");
   await has("これにする");

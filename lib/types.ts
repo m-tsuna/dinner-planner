@@ -18,8 +18,6 @@ export type Suggestion = { name: string; kind: DishKind; ingredients: string[]; 
 export type Settings = {
   people: number;
   childAge: number;
-  /** 一覧から選んだアレルギー（lib/allergy.ts の名前） */
-  allergens: string[];
   /** 苦手なもの */
   dislikes: string;
 };

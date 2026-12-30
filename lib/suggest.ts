@@ -1,6 +1,6 @@
 // AI が出した案を確かめて選ぶ・AI への頼み方を作る（通信はしない）
 import { ASK_COUNT, SHOW_COUNT } from "./config.ts";
-import { findAllergens, normalizeFood } from "./allergy.ts";
+import { normalizeFood } from "./food-name.ts";
 import { usesProtein } from "./protein.ts";
 import { DISH_KINDS, type Suggestion, type SuggestRequest } from "./types.ts";
 
@@ -40,14 +40,12 @@ export function readSuggestions(raw: unknown): Suggestion[] {
 
 /** 決まりに合う案だけを残す。already はすでに合格した案 */
 export function pickGood(found: Suggestion[], req: SuggestRequest, already: Suggestion[] = []): Suggestion[] {
-  const allergies = req.settings.allergens;
   const used = new Set([...req.recent, ...req.shown, ...already.map((s) => s.name)].map(dishKey));
   const lunchNames = req.lunch ? [req.lunch.main, ...req.lunch.sides, req.lunch.soup] : [];
   for (const n of lunchNames) if (n) used.add(dishKey(n));
   const good: Suggestion[] = [];
   for (const s of found) {
     if (used.has(dishKey(s.name))) continue;
-    if (findAllergens(s, allergies).length) continue;
     if (!usesProtein(req.protein, s.ingredients)) continue;
     used.add(dishKey(s.name));
     good.push(s);
@@ -59,7 +57,6 @@ export function pickGood(found: Suggestion[], req: SuggestRequest, already: Sugg
 
 export function buildPrompt(req: SuggestRequest): string {
   const { settings: s, lunch } = req;
-  const allergies = s.allergens;
   const list = (a: string[]) => (a.length ? a.join("、") : "なし");
   return `あなたは、保育園の給食の献立を考える管理栄養士です。家庭の「明日の夕飯」の主菜の案を${ASK_COUNT}個考えてください。
 
@@ -71,7 +68,6 @@ export function buildPrompt(req: SuggestRequest): string {
 守ること：
 - 主役の食材は「${req.protein}」。どの案にも必ず使う。同じ種類でも別の部位や形（ひき肉と切った肉など）に変えない
 - 使いたい野菜：${list(req.vegetables)}。あるときは、どの案にも1つ以上使い、できるだけ多く使う
-- アレルギーで使えない食材：${list(allergies)}。衣、つなぎ、ソース、付け合わせにも使わない
 - 苦手なもの：${s.dislikes || "なし"}。使わない
 - 明日の給食：${lunch ? [lunch.main, ...lunch.sides, lunch.soup].filter(Boolean).join("、") : "なし"}。料理も味付けも似ないようにする
 - 最近作った料理：${list(req.recent)}。同じ料理や、よく似た料理を出さない

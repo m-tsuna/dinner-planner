@@ -11,8 +11,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 進捗
 
-- いま：MVP（F-01〜F-08）の実装と手元のテストまで完了（2026-12-29）。まだ公開していない
-- 次：コードレビュー → 公開 → 本人の確認（T9 iPhone でインスタ、T14 夜に使って時間を測る）→ 記事
+- いま：MVP（F-01〜F-08）を公開済み（2026-12-30）https://dinner-planner.vercel.app ／ GitHub m-tsuna/dinner-planner
+- 次：本人の確認（T9 iPhone でインスタ、T14 夜に使って時間を測る）→ 記事
 - 細かい経緯と記事の材料は `作業記録.md`（GitHub には載せない）
 
 ## 使う技術
@@ -23,7 +23,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## 動かし方（コマンド）
 
 - `npm run dev` 開発サーバー／`npm run build` ビルド／`npm run lint` Lint
-- `npm run test:unit` 計算の部品のテスト。1つだけなら `node --test --test-name-pattern="アレルギー" tests/unit/lib.test.ts`
+- `npm run test:unit` 計算の部品のテスト。1つだけなら `node --test --test-name-pattern="献立" tests/unit/lib.test.ts`
 - `npm run test:e2e` 画面の受け入れテスト（先に build。にせの Gemini を使うので無料枠は減らない）。`SHOTS=フォルダ` を付けると画面の画像を残す
 - `.env.local` に `GEMINI_API_KEY`・`APP_PASSWORD`・`SESSION_SECRET`（見本は `.env.example`）
 
@@ -38,9 +38,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## このプロジェクトの決まり
 
-- **アレルギーの確かめを緩めない**。AI への頼み方だけに任せず、`lib/allergy.ts` でも必ず調べる。3つに届かないときは、少ないまま出す。アレルギーは一覧から選ぶ形だけにする（自由に書く欄は、書き方の違いで漏れるのでやめた）
+- アレルギーは扱わない（本人が把握して除去する。2026-12-30 に機能を外した）。案の数が3つに届かないときは、少ないまま出す
 - **本物の献立表・園の名前を GitHub に載せない**。`private/` に置く。テスト・例・画像は、にせの献立（`tests/fake-menu.mjs`）を使う
-- AI に送ってよいのは、献立・食材・人数・年齢・アレルギー・苦手なものだけ。名前と園名は送らない
+- AI に送ってよいのは、献立・食材・人数・年齢・苦手なものだけ。名前と園名は送らない
 - 決めた夕飯は1日に1つ。「元に戻す」はその日の分だけを消す
 - 食材・日・設定を変えたら、前の条件で出した案は消し、待っている途中の返事も使わない
 - 画面を離れたら入れかけを空にする（`useLeaveCount()` を key に使う。Cache Components は離れた画面の入力を残すため）

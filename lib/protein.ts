@@ -1,5 +1,5 @@
 // 食材・料理の名前から、タンパク質の種類（鶏・豚・魚など）を見分ける
-import { normalizeFood } from "./allergy.ts";
+import { normalizeFood } from "./food-name.ts";
 import type { Kind } from "./types.ts";
 
 const PATTERNS: [Kind, RegExp][] = [

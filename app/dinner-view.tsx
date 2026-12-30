@@ -22,7 +22,7 @@ const TIMEOUT_MS = 65_000;
 /** 待っている間の文。何秒たったかで変える */
 function waitingText(sec: number): string {
   if (sec < 4) return "給食とかぶらない料理を考えています…";
-  if (sec < 12) return "アレルギーと材料を確かめています…";
+  if (sec < 12) return "材料を確かめています…";
   return `AI が混んでいるようです。もう少し待ってください…（${sec}秒）`;
 }
 
@@ -77,7 +77,7 @@ export function DinnerView() {
       .then(async (res) => {
         const r = (await res.json().catch(() => null)) as { suggestions?: Suggestion[]; message?: string; login?: boolean } | null;
         if (asking.current !== ctrl) return;
-        // 待っている間に、別の画面でアレルギーや献立表を変えていたら、前の条件の案は使わない
+        // 待っている間に、別の画面で設定や献立表を変えていたら、前の条件の案は使わない
         if (JSON.stringify(buildRequest(getData(), dinnerDate())) !== sent) setError(CHANGED);
         else if (res.ok && r?.suggestions) {
           const list = r.suggestions;
@@ -215,7 +215,7 @@ export function DinnerView() {
             {s.suggestions.length > 0 && !waiting && (
               <section aria-label="夕飯の案" className="space-y-3">
                 <h3 className="px-1 text-lg font-bold">{s.protein}の案</h3>
-                {s.suggestions.length < SHOW_COUNT && <p className="px-1 text-sm">条件に合う案が{s.suggestions.length}つだけでした（アレルギーや材料が合わない案は外しています）</p>}
+                {s.suggestions.length < SHOW_COUNT && <p className="px-1 text-sm">条件に合う案が{s.suggestions.length}つだけでした（選んだ食材を使わない案などは外しています）</p>}
                 {s.suggestions.map((d) => (
                   <Card key={d.name} className="space-y-3">
                     <div className="flex items-center gap-3">
@@ -230,7 +230,6 @@ export function DinnerView() {
                     <button type="button" onClick={() => decide(d)} className={`${BTN_MAIN} w-full`}>これにする</button>
                   </Card>
                 ))}
-                {data.settings.allergens.length > 0 && <p className="px-1 text-sm font-bold">アレルギーは、作る前に必ず自分でも確かめてください</p>}
                 <button type="button" onClick={ask} className={`${BTN_SUB} w-full`}>別の案を出す</button>
               </section>
             )}
