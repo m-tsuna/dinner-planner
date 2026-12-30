@@ -26,7 +26,9 @@ export function lunchKinds(main: string, ingredients: string[]): Kind[] {
   const kinds = kindsOf(main);
   if (kinds.some((k) => MEAT_OR_FISH.includes(k))) return kinds;
   for (const i of ingredients) {
-    const found = kindsOf(i).filter((k) => MEAT_OR_FISH.includes(k));
+    // 「かつお節・さば節」「煮干しだしの素（いわし）」のような、だしの材料の魚は数えない
+    const stock = /だし|ダシ|出汁|節|煮干/.test(i);
+    const found = kindsOf(i).filter((k) => MEAT_OR_FISH.includes(k) && !(stock && k === "fish"));
     if (found.length) return [...kinds, ...found];
   }
   return kinds;

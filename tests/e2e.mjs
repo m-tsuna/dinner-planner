@@ -297,6 +297,12 @@ try {
   // ----- 間違えて登録した月を消す -----
   await open("/menu");
   await press("見る・直す");
+  await press("1日");
+  await page.waitForSelector("main input[maxlength='60']");
+  await page.click("main input[maxlength='60']", { count: 3 });
+  await page.keyboard.type("鮭の塩焼き");
+  const kindsOn = await page.$$eval("main button[aria-pressed='true']", (b) => b.map((x) => x.innerText.trim()));
+  check("主菜を直すと、主菜の種類も合わせて変わる", kindsOn.length === 1 && kindsOn[0].includes("魚"), kindsOn.join());
   await press("全部の日を外す");
   await press("2月の献立を消す");
   check("間違えて登録した月を消せる", (await has("2月の献立を消しました")) && !Object.keys((await stored()).lunches).length);

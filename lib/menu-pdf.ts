@@ -2,7 +2,7 @@
 //
 // 文字だけを順に読むと前後の日が混ざるので、表の見出しの位置で列を、曜日の位置で行を分ける。
 import { WEEKDAYS, isValidYmd, toYmd, weekdayOf } from "./dates.ts";
-import { lunchKinds } from "./protein.ts";
+import { kindsOf, lunchKinds } from "./protein.ts";
 import type { Kind, Lunch } from "./types.ts";
 
 /** PDF の中の文字1つ分。y は下から上に大きくなる */
@@ -50,22 +50,23 @@ export function joinItems(items: TextItem[]): TextItem[] {
  */
 export function findYearMonth(lines: string[]): { year: number; month: number } | null {
   const all = lines.map((l) => l.normalize("NFKC").replace(/\s/g, "").replace(/(令和(\d{1,2}|元)年|20\d\d年)?\d{1,2}月\d{1,2}日/g, "／"));
+  // 書かれていなければ undefined、2通りに読めるなら null（ほかの行を探さず、本人に選んでもらう）
   const read = (t: string) => {
     const months = new Set([...t.matchAll(/(\d{1,2})月/g)].map((m) => Number(m[1])).filter((m) => m >= 1 && m <= 12));
     const month = [...months][0];
     // 「令和8年度 1月」は、年度の途中で年が変わるので次の年
     const years = new Set([...t.matchAll(/(?:令和(\d{1,2}|元)|(20\d\d))年(度?)/g)].map((m) => (m[2] ? Number(m[2]) : 2018 + (m[1] === "元" ? 1 : Number(m[1]))) + (m[3] && month <= 3 ? 1 : 0)));
     // 年や月が2通りに読めるときは選ばず、本人に選んでもらう
+    if (!years.size || !months.size) return undefined;
     return years.size === 1 && months.size === 1 ? { year: [...years][0], month } : null;
   };
-  for (const l of all) if (l.includes("献立") && read(l)) return read(l);
-  for (const l of all) if (read(l)) return read(l);
-  return null;
+  const found = [...all.filter((l) => l.includes("献立")), ...all].map(read).find((r) => r !== undefined);
+  return found ?? null;
 }
 
-/** 料理の一覧を、主菜・副菜・汁物に分ける。ごはん・牛乳・果物は外す */
+/** 料理の一覧を、主菜・副菜・汁物に分ける。ごはん・牛乳・果物は外す（「ごはん（鶏そぼろ）」のように具が書かれたものは残す） */
 export function sortDishes(dishes: string[]): { main: string; sides: string[]; soup: string } {
-  const rest = dishes.filter((d) => !STAPLE.test(d) && !FRUIT.test(bare(d)));
+  const rest = dishes.filter((d) => !(STAPLE.test(bare(d)) && !kindsOf(d).length) && !FRUIT.test(bare(d)));
   // 「きつねうどん（汁）」を汁物にしないよう、（ ）を外した名前で見る
   const soups = rest.filter((d) => SOUP.test(bare(d)));
   const others = rest.filter((d) => !soups.includes(d));
