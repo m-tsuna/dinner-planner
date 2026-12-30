@@ -152,12 +152,12 @@ test("加工肉・合いびき・鶏卵・シーチキンの種類", () => {
   assert.deepEqual(kindsOf("かつおのたたき"), ["fish"]);
   assert.deepEqual(lunchKinds("カレーライス", ["鶏卵", "豚もも肉"]), ["pork"]);
 });
-test("味の付いた主食は、おかずがあれば主菜にしない", () => {
-  assert.deepEqual(sortDishes(["わかめごはん", "鮭の塩焼き", "おひたし", "みそ汁"]), { main: "鮭の塩焼き", sides: ["わかめごはん", "おひたし"], soup: "みそ汁" });
-  assert.equal(sortDishes(["わかめごはん", "ハンバーグ", "ツナサラダ", "みそ汁"]).main, "ハンバーグ");
-  assert.deepEqual(sortDishes(["ごはん（胚芽米）", "鮭の塩焼き", "おひたし"]), { main: "鮭の塩焼き", sides: ["おひたし"], soup: "" });
-  assert.equal(sortDishes(["鶏そぼろごはん", "おひたし"]).main, "鶏そぼろごはん");
-  assert.equal(sortDishes(["カレーライス", "サラダ"]).main, "カレーライス");
+test("ごはん・パンが主菜になった日は、入れ替えずに知らせる", () => {
+  const row = (...d: string[]) => ({ day: 1, weekday: "月", kinds: [], ...sortDishes(d) });
+  const told = (...d: string[]) => { const x = row(...d); return rowProblems(x, 2027, 2, [x]).some((p) => p.includes("ごはんやパン")); };
+  assert.equal(row("わかめごはん", "鮭の塩焼き", "みそ汁").main, "わかめごはん");
+  for (const d of [["わかめごはん", "ハンバーグ", "みそ汁"], ["ごはん（鶏そぼろ）", "おひたし"], ["ごはん（胚芽米）", "鮭の塩焼き"], ["ピザトースト", "ツナサラダ"]]) assert.ok(told(...d), d.join());
+  for (const d of [["ごはん", "鮭の塩焼き", "おひたし"], ["食パン（ツナマヨ）", "牛乳"], ["カレーライス", "サラダ"]]) assert.ok(!told(...d), d.join());
 });
 test("出した案の名前が多いときは、新しい方を残す", () => {
   const shown = Array.from({ length: 63 }, (_, i) => `案${i}`);
@@ -165,19 +165,10 @@ test("出した案の名前が多いときは、新しい方を残す", () => {
   assert.deepEqual([r.length, r.at(-1)], [60, "案62"]);
 });
 
-test("主菜の選び方：味の付いた主食の日の、まちがえやすい組み合わせ", () => {
-  const main = (...d: string[]) => sortDishes(d).main;
-  assert.equal(main("わかめごはん", "鮭の南蛮漬け", "かぼちゃの煮物", "みそ汁"), "鮭の南蛮漬け");
-  assert.equal(main("わかめごはん", "鮭の南蛮漬け", "おひたし"), "鮭の南蛮漬け");
-  assert.equal(main("わかめごはん", "かぼちゃの煮物", "鮭の塩焼き"), "鮭の塩焼き");
-  assert.equal(main("わかめごはん", "ひじきハンバーグ", "おひたし"), "ひじきハンバーグ");
-  assert.equal(main("わかめごはん", "ハンバーグ（サラダ添え）", "ツナサラダ"), "ハンバーグ（サラダ添え）");
-  assert.equal(main("ピザトースト", "フライドポテト"), "ピザトースト");
-  assert.equal(main("ごはん（鶏そぼろ）", "おひたし", "みそ汁"), "ごはん（鶏そぼろ）");
-  assert.equal(main("食パン（ツナマヨ）", "牛乳"), "食パン（ツナマヨ）");
-});
-test("年度と年が両方あれば、年を使う。だしの言葉の後ろの肉も見る", () => {
+test("年度と年が合っていれば使い、食い違えば選ばない。だしの言葉の後ろの肉も見る", () => {
   assert.deepEqual(findYearMonth(["令和9年1月 令和8年度献立表"]), { year: 2027, month: 1 });
+  assert.equal(findYearMonth(["令和8年度（2026年）1月 献立表"]), null);
+  assert.deepEqual([kindsOf("煮干しだし（いわし）"), kindsOf("かつおだし（さば節入り）")], [[], []]);
   assert.deepEqual(kindsOf("かつお節と豚肉の炒め物"), ["pork"]);
   assert.deepEqual(kindsOf("かつおだしの鶏そぼろ煮"), ["chicken"]);
   assert.deepEqual(kindsOf("かつお(だし用)"), []);

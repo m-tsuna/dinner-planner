@@ -14,7 +14,7 @@ const MEAT_OR_FISH: Kind[] = ["chicken", "pork", "beef", "fish"];
 
 export function kindsOf(text: string): Kind[] {
   // だしに使う花かつお、かつお節、鶏がらスープは、おかずの種類に数えない
-  const t = text.normalize("NFKC").replace(/鶏卵/g, "卵").replace(/シーチキン/g, "ツナ").replace(/(かつお|カツオ|鰹|煮干し?|いりこ)の?\(?(だし|出汁|節)(用)?\)?/g, "").replace(/花かつお|かつお節|鰹節|鶏(ガラ|がら)[^,、]*/g, "");
+  const t = text.normalize("NFKC").replace(/鶏卵/g, "卵").replace(/シーチキン/g, "ツナ").replace(/(かつお|カツオ|鰹|煮干し?|いりこ)の?\(?(だし|出汁|節)(用)?(\([^)]*\)|\))?/g, "").replace(/花かつお|かつお節|鰹節|鶏(ガラ|がら)[^,、]*/g, "");
   return PATTERNS.filter(([, re]) => re.test(t)).map(([k]) => k);
 }
 
