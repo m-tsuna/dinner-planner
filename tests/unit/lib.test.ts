@@ -4,10 +4,11 @@ import assert from "node:assert/strict";
 import { addDays, dinnerDate, formatYmd, isValidYmd } from "../../lib/dates.ts";
 import { kindsOf, lunchKinds, sameAsLunch, usesProtein } from "../../lib/protein.ts";
 import { buildPrompt, dishKey, pickGood, readSuggestions } from "../../lib/suggest.ts";
+import { foodIllustKey } from "../../lib/food-illust.ts";
 import { findYearMonth, mergeLunches, parseMenu, rowProblems, sortDishes, splitDishes, type TextItem } from "../../lib/menu-pdf.ts";
 import { sanitize } from "../../lib/storage.ts";
 import { buildRequest, changeSession, clearSuggestions, currentSession, recentDishes } from "../../lib/session.ts";
-import { DEFAULT_SETTINGS } from "../../lib/config.ts";
+import { DEFAULT_SETTINGS, PROTEINS, VEGETABLES } from "../../lib/config.ts";
 import type { SuggestRequest } from "../../lib/types.ts";
 
 const jst = (s: string) => new Date(`${s}+09:00`);
@@ -180,4 +181,16 @@ test("年度と年が合っていれば使い、食い違えば選ばない。�
 test("（ ）の付いたごはんや牛乳も、主菜や副菜に入れない", () => {
   assert.deepEqual(sortDishes(["ごはん（胚芽米）", "鮭の塩焼き", "おひたし", "牛乳（低脂肪）"]), { main: "鮭の塩焼き", sides: ["おひたし"], soup: "" });
   assert.equal(sortDishes(["ごはん（胚芽米）", "豚汁"]).main, "");
+});
+
+test("食材の絵：書き方が違っても近い絵を選び、合わないものは選ばない", () => {
+  const cases: Record<string, string[]> = {
+    卵: ["卵", "たまご", "玉子", "鶏卵"], 鶏むね: ["鶏むね", "とりむね肉", "鶏胸肉", "ささみ"], 鶏もも: ["鶏もも", "とりもも肉", "鶏肉"], 鶏ひき: ["鶏ひき", "鶏ひき肉"], 手羽元: ["手羽先", "鶏手羽元"],
+    豚こま: ["豚こま", "豚バラ", "豚ロース"], 豚ひき: ["豚ひき"], 牛肉: ["牛肉", "牛こま", "牛ひき"], 鮭: ["鮭", "サーモン"], ぶり: ["ブリ", "鰤"], さば: ["鯖", "塩さば"], たら: ["鱈", "生たら"], えび: ["エビ", "むき海老"], 豆腐: ["絹豆腐", "とうふ"],
+    なす: ["ナス", "茄子", "長なす"], ピーマン: ["ピーマン"], かぼちゃ: ["南瓜", "えびすかぼちゃ"], じゃがいも: ["ジャガイモ", "新じゃが"], きのこ: ["しめじ", "えのき", "椎茸", "舞茸", "エリンギ"], 白菜: ["はくさい"], もやし: ["豆もやし"], ねぎ: ["長ねぎ", "葱"],
+    玉ねぎ: ["玉ねぎ", "たまねぎ", "新玉葱"], トマト: ["ミニトマト"], にんじん: ["人参"],
+  };
+  for (const [key, names] of Object.entries(cases)) for (const n of names) assert.equal(foodIllustKey(n), key, n);
+  for (const n of ["牛乳", "たらこ", "ごぼう", "さつまいも", "constructor", "シーチキン", "さけるチーズ", "海老芋", "えびいも", "ねぎとろ"]) assert.equal(foodIllustKey(n), null, n);
+  for (const n of [...PROTEINS, ...VEGETABLES]) assert.equal(foodIllustKey(n), n); // 最初からあるボタンは、これまでと同じ絵
 });
